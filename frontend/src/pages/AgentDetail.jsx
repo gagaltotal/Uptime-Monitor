@@ -563,9 +563,22 @@ export default function AgentDetail() {
         spacing={2}
         sx={{ mb: 3 }}
       >
-        <Box sx={{ minWidth: 0 }}>
-          <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 0.5 }}>
-            <Typography variant="h3" noWrap>
+        <Box sx={{ minWidth: 0, width: { xs: '100%', sm: 'auto' }, flex: { sm: 1 } }}>
+          <Stack
+            direction="row"
+            spacing={1.5}
+            alignItems="center"
+            sx={{ mb: 0.5, flexWrap: 'wrap', rowGap: 1, minWidth: 0 }}
+          >
+            <Typography
+              variant="h3"
+              sx={{
+                minWidth: 0,
+                flex: '1 1 auto',
+                overflowWrap: 'anywhere',
+                fontSize: { xs: '1.75rem', sm: '2.25rem', md: '3rem' },
+              }}
+            >
               {agent.name}
             </Typography>
             <StatusBadge status={status} isActive={agent.isActive} />
@@ -591,7 +604,11 @@ export default function AgentDetail() {
             </Stack>
           ) : null}
         </Box>
-        <Stack direction="row" spacing={1}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ flexShrink: 0, flexWrap: 'wrap', alignSelf: { xs: 'flex-start', sm: 'auto' } }}
+        >
           <Tooltip title={agent.isActive ? 'Nonaktifkan' : 'Aktifkan'}>
             <IconButton onClick={handleToggle}>
               {agent.isActive ? <PauseRoundedIcon /> : <PlayArrowRoundedIcon />}
