@@ -390,7 +390,7 @@ router.get(
   })
 );
 
-// GET /api/agents/:id/incidents — incident history for one agent.
+// GET /api/agents/:id/incidents — paginated incident history for one agent.
 router.get(
   '/:id/incidents',
   validateObjectIdParam(),
@@ -398,11 +398,23 @@ router.get(
     const agent = await Agent.findById(req.params.id).select('_id');
     if (!agent) throw new ApiError(404, 'Agent tidak ditemukan.');
 
-    const incidents = await AgentIncident.find({ agent: agent._id })
-      .sort({ startedAt: -1 })
-      .limit(100);
+    const filter = { agent: agent._id };
+    if (['ongoing', 'resolved'].includes(req.query.status)) {
+      filter.status = req.query.status;
+    }
 
-    res.json({ incidents });
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 100);
+
+    const [incidents, total] = await Promise.all([
+      AgentIncident.find(filter)
+        .sort({ startedAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit),
+      AgentIncident.countDocuments(filter),
+    ]);
+
+    res.json({ incidents, total, page, pages: Math.ceil(total / limit) });
   })
 );
 

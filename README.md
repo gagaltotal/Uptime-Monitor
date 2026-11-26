@@ -44,6 +44,7 @@ Aplikasi pemantauan server & situs web **self-hosted** — alternatif open-sourc
 - **Captcha matematika di halaman login** — sebelum email dan kata sandi diperiksa, pengguna wajib menjawab soal aritmetika (hanya penjumlahan, pengurangan, perkalian, dan pembagian). Jawabannya tidak pernah dikirim ke browser dan setiap soal bersifat sekali pakai. Lihat bagian [Captcha Matematika di Login](#captcha-matematika-di-login).
 - **Pemantauan melalui Agent** — pasang agen di server Anda dan dapatkan detail CPU, memori, disk, jaringan, proses, dan uptime host secara real-time. Bisa digunakan untuk memantau host yang tidak bisa diakses dari luar (di balik NAT/firewall).
 - **Pemantauan service Linux** — agent mendeteksi service systemd/OpenRC yang gagal (`failed`/`crashed`) dan menampilkan namanya di halaman detail agent, serta membuat insiden otomatis.
+- **Pemantauan Docker, Kubernetes & Proxmox** — agent juga memeriksa kontainer Docker, pod Kubernetes, dan guest LXC/VM Proxmox VE (plus daemon inti PVE). Semua komponen yang mati/gagal dilaporkan sebagai insiden, ditampilkan di daftar insiden dan bagian *Status Service → Container & Virtualisasi* pada halaman detail agent, serta dicatat ke log agent.
 - **Panduan instalasi Agent di dashboard** — langkah instalasi lengkap dan tombol unduh file agent langsung dari menu Agent.
 - **Cetak laporan insiden PDF** — laporan insiden yang rapi (format A4) dapat dicetak atau disimpan sebagai PDF dari menu Insiden.
 - **Footer dinamis** — hak cipta dan rentang tahun diperbarui otomatis, dan tampilannya responsif di perangkat mobile.
@@ -396,6 +397,9 @@ UPTIME_SERVER_URL=https://uptime.example.com   # URL dashboard Anda
 UPTIME_AGENT_TOKEN=agt_xxxxxxxxxxxxxxxxxxxx     # token dari dashboard
 UPTIME_INTERVAL=60                              # detik antar laporan
 UPTIME_SEND_LOGS=true                           # kirim log koneksi gagal
+UPTIME_CHECK_DOCKER=true                        # periksa kontainer Docker
+UPTIME_CHECK_KUBERNETES=true                    # periksa pod Kubernetes
+UPTIME_CHECK_PROXMOX=true                       # periksa guest & daemon Proxmox VE
 UPTIME_HTTP_TIMEOUT=10                           # detik
 ```
 
@@ -450,7 +454,10 @@ Log: `journalctl -u uptime-agent -f`
 | `UPTIME_SERVER_URL` | — | URL dashboard (wajib) |
 | `UPTIME_AGENT_TOKEN` | — | Token agent `agt_...` (wajib) |
 | `UPTIME_INTERVAL` | `60` | Detik antar report |
-| `UPTIME_SEND_LOGS` | `false` | Kirim log saat koneksi gagal |
+| `UPTIME_SEND_LOGS` | `false` | Kirim log saat koneksi gagal & saat ada service/kontainer gagal |
+| `UPTIME_CHECK_DOCKER` | `true` | Periksa kontainer Docker (`docker ps -a`) |
+| `UPTIME_CHECK_KUBERNETES` | `true` | Periksa pod Kubernetes (`kubectl get pods -A`) |
+| `UPTIME_CHECK_PROXMOX` | `true` | Periksa guest LXC/VM & daemon inti Proxmox VE |
 | `UPTIME_HTTP_TIMEOUT` | `10` | Detik timeout HTTP |
 
 Config precedence: environment variable → `/etc/uptime-agent/agent.conf`.
@@ -462,6 +469,22 @@ Config precedence: environment variable → `/etc/uptime-agent/agent.conf`.
 - Insiden otomatis **resolve** saat metrik kembali normal atau agent melaporkan lagi.
 - **Monitoring service** (`services` pada payload): agent memeriksa service yang gagal menggunakan `systemctl list-units --state=failed` (systemd) atau `rc-status --crashed` (OpenRC). Daftar nama, status, dan deskripsi disimpan di `currentServices` agent dan ditampilkan di halaman detail agent (bagian **Status Service**).
 - Insiden bertipe `service` (**Service Gagal**) dibuat saat ada service yang gagal dan memuat daftar service tersebut. Insiden otomatis resolve saat tidak ada lagi service yang gagal. Notifikasi dikirim ke channel yang terpasang pada agent.
+- **Monitoring Docker / Kubernetes / Proxmox** — bagian `services` pada payload juga memuat tiga blok opsional:
+
+  ```jsonc
+  {
+    "docker":     { "available": true,  "total": 4, "running": 3, "failed": [{ "name": "web", "state": "exited", "description": "Exited (1) 2 minutes ago" }] },
+    "kubernetes": { "available": true,  "total": 6, "running": 6, "failed": [] },
+    "proxmox":    { "available": true,  "kind": "both", "total": 3, "running": 3, "failed": [] }
+  }
+  ```
+
+  - **Docker** — `docker ps -a`; kontainer yang tidak `running` atau berstatus `unhealthy` dianggap gagal. Dilewati bila perintah `docker` tidak ada atau daemon tidak dapat dihubungi (`docker info` gagal).
+  - **Kubernetes** — `kubectl get pods --all-namespaces`; pod dengan fase selain `Running`/`Completed`/`Succeeded` dianggap gagal.
+  - **Proxmox VE** — dideteksi lewat `pveversion` atau `/etc/pve`. Guest LXC (`pct list`) dan VM (`qm list`) yang tidak berstatus `running` dianggap gagal, ditambah daemon inti PVE (`pveproxy`, `pvedaemon`, `pvestatd`, `pve-cluster`, `pve-firewall`, `spiceproxy`, `corosync`) yang gagal. Field `kind` berisi `lxc`, `qemu`, `both`, atau `pve`.
+  - Snapshot terbaru disimpan di `currentServices.docker/kubernetes/proxmox` dan dirender di **Status Service → Container & Virtualisasi** pada halaman detail agent.
+- Insiden bertipe `docker` (**Kontainer Docker**), `kubernetes` (**Pod Kubernetes**), dan `proxmox` (**Guest Proxmox**) dibuat otomatis saat ada komponen gagal, berisi daftar nama komponen (maks. 10 nama + jumlah sisanya). Insiden resolve otomatis saat semua komponen berjalan normal kembali.
+- Saat ada service/kontainer gagal dan `UPTIME_SEND_LOGS=true`, agent juga mengirim satu log level `warn` berisi ringkasan komponen yang gagal.
 
 ### Log Agent di Dashboard
 
@@ -477,6 +500,16 @@ Di menu **Insiden**, klik **Cetak Laporan PDF**. Laporan memuat ringkasan (total
 ### Deteksi Service Gagal
 
 Deteksi service gagal bekerja di semua distro yang menggunakan **systemd** (Debian, Ubuntu, RHEL, Fedora, Arch, openSUSE, dll.) dan **OpenRC** (Alpine, Gentoo, Devuan). Pada host tanpa keduanya, fitur service dilewati dan ditandai `source: none`.
+
+Agent juga memeriksa platform container/virtualisasi saat tool-nya tersedia:
+
+| Platform | Cara deteksi | Komponen yang dilaporkan gagal |
+|---|---|---|
+| Docker | `docker ps -a` (butuh `docker info` sukses) | Kontainer yang `exited`/`dead`/`unhealthy` |
+| Kubernetes | `kubectl get pods --all-namespaces` | Pod dengan fase selain Running/Completed/Succeeded |
+| Proxmox VE | `pveversion` atau `/etc/pve` | Guest LXC (`pct list`) & VM (`qm list`) yang mati, plus daemon inti PVE |
+
+Masing-masing dapat dimatikan lewat `UPTIME_CHECK_DOCKER`, `UPTIME_CHECK_KUBERNETES`, dan `UPTIME_CHECK_PROXMOX` (default `true`). Bila tool tidak terpasang, blok terkait akan berisi `available: false` dan tidak dianggap sebagai insiden.
 
 ### Notifikasi & Retensi
 

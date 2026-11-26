@@ -40,6 +40,13 @@ UPTIME_AGENT_TOKEN="${UPTIME_AGENT_TOKEN:-}"
 UPTIME_INTERVAL="${UPTIME_INTERVAL:-60}"
 UPTIME_SEND_LOGS="${UPTIME_SEND_LOGS:-true}"
 
+# Container / virtualization checks (each auto-detects its tooling; these
+# toggles let an operator turn one off entirely, e.g. on a host where the
+# probe is too slow or the CLI is not permitted).
+UPTIME_CHECK_DOCKER="${UPTIME_CHECK_DOCKER:-true}"
+UPTIME_CHECK_KUBERNETES="${UPTIME_CHECK_KUBERNETES:-true}"
+UPTIME_CHECK_PROXMOX="${UPTIME_CHECK_PROXMOX:-true}"
+
 CONF_FILE="${UPTIME_AGENT_CONF:-$DEFAULT_CONF}"
 if [ -r "$CONF_FILE" ]; then
   # shellcheck disable=SC1090
@@ -359,6 +366,158 @@ collect_failed_openrc() {
     awk '/\[ *crashed *\]/ { printf "%s|crashed|Service OpenRC crashed\n", $1 }'
 }
 
+# ---------------------------------------------------------------------------
+# Containers & virtualization — Docker, Kubernetes, and Proxmox VE.
+#
+# Workloads frequently run inside containers, a Kubernetes cluster, or as
+# Proxmox guests, where they can die silently without the init system ever
+# noticing (a container exits, a pod crash-loops, a VM/CT stops). Each platform
+# is probed only when its tooling is reachable; otherwise it is marked
+# unavailable and skipped, so the same agent keeps working on hosts that don't
+# use them. This is important both to spot a dead service and to have the
+# names/state available for the incident view in the dashboard.
+# ---------------------------------------------------------------------------
+DOCKER_AVAILABLE="false"
+DOCKER_TOTAL="0"
+DOCKER_RUNNING="0"
+DOCKER_FAILED=""            # newline separated: "name|state|description"
+
+KUBE_AVAILABLE="false"
+KUBE_TOTAL="0"
+KUBE_RUNNING="0"
+KUBE_FAILED=""              # newline separated: "namespace/name|state|description"
+
+PVE_AVAILABLE="false"
+PVE_KIND=""
+PVE_TOTAL="0"
+PVE_RUNNING="0"
+PVE_FAILED=""               # newline separated: "name|state|description"
+
+# Docker — every container that is not running (or is running but unhealthy).
+collect_docker() {
+  DOCKER_AVAILABLE="false"; DOCKER_TOTAL="0"; DOCKER_RUNNING="0"; DOCKER_FAILED=""
+  [ "$UPTIME_CHECK_DOCKER" = "true" ] || return
+  have docker || return
+  # Daemon hanya bisa dibaca bila socket tersedia dan user punya izinnya
+  # (mis. tergabung dalam grup "docker"); kalau tidak, tandai tidak tersedia.
+  docker info >/dev/null 2>&1 || return
+  DOCKER_AVAILABLE="true"
+
+  local rows name state status total=0 running=0
+  rows="$(docker ps -a --format '{{.Names}}|{{.State}}|{{.Status}}' 2>/dev/null || true)"
+  while IFS='|' read -r name state status; do
+    [ -z "$name" ] && continue
+    total=$(( total + 1 ))
+    if [ "$state" = "running" ]; then
+      case "$status" in
+        *unhealthy*)
+          DOCKER_FAILED="$(printf '%s\n%s|unhealthy|%s' "$DOCKER_FAILED" "$name" "$status")" ;;
+        *)
+          running=$(( running + 1 )) ;;
+      esac
+    else
+      DOCKER_FAILED="$(printf '%s\n%s|%s|%s' "$DOCKER_FAILED" "$name" "$state" "$status")"
+    fi
+  done <<EOF
+$rows
+EOF
+  DOCKER_TOTAL="$total"
+  DOCKER_RUNNING="$running"
+}
+
+# Kubernetes — every Pod that is not Running/Completed (CrashLoopBackOff,
+# Error, Pending, ImagePullBackOff, ...).
+collect_kubernetes() {
+  KUBE_AVAILABLE="false"; KUBE_TOTAL="0"; KUBE_RUNNING="0"; KUBE_FAILED=""
+  [ "$UPTIME_CHECK_KUBERNETES" = "true" ] || return
+  have kubectl || return
+  local rows
+  # Butuh akses cluster (kubeconfig). Bila gagal, tandai tidak tersedia.
+  rows="$(kubectl get pods --all-namespaces --no-headers 2>/dev/null)" || return
+  KUBE_AVAILABLE="true"
+
+  local ns name ready status rest total=0 running=0
+  while read -r ns name ready status rest; do
+    [ -z "$name" ] && continue
+    total=$(( total + 1 ))
+    case "$status" in
+      Running|Completed|Succeeded) running=$(( running + 1 )) ;;
+      *)
+        KUBE_FAILED="$(printf '%s\n%s/%s|%s|Ready %s' "$KUBE_FAILED" "$ns" "$name" "$status" "${ready:-0/0}")" ;;
+    esac
+  done <<EOF
+$rows
+EOF
+  KUBE_TOTAL="$total"
+  KUBE_RUNNING="$running"
+}
+
+# Proxmox VE — all LXC containers (pct), QEMU/KVM VMs (qm), and the core PVE
+# daemons (pveproxy, pvedaemon, pvestatd, ...) that are not active.
+collect_proxmox() {
+  PVE_AVAILABLE="false"; PVE_KIND=""; PVE_TOTAL="0"; PVE_RUNNING="0"; PVE_FAILED=""
+  [ "$UPTIME_CHECK_PROXMOX" = "true" ] || return
+  have pveversion || [ -d /etc/pve ] || return
+  PVE_AVAILABLE="true"
+
+  local kinds="" total=0 running=0 vmid status name rest
+
+  if have pct; then
+    # `pct list` = VMID STATUS [LOCK] NAME — nama adalah kolom terakhir.
+    while IFS='|' read -r vmid name status; do
+      case "$vmid" in ''|*[!0-9]*) continue ;; esac
+      total=$(( total + 1 ))
+      if [ "$status" = "running" ]; then
+        running=$(( running + 1 ))
+      else
+        PVE_FAILED="$(printf '%s\n%s (CT %s)|%s|Kontainer LXC %s' "$PVE_FAILED" "${name:-$vmid}" "$vmid" "$status" "$status")"
+      fi
+    done <<EOF
+$(pct list 2>/dev/null | awk 'NR>1 && $1 ~ /^[0-9]+$/ { printf "%s|%s|%s\n", $1, $NF, $2 }')
+EOF
+    kinds="${kinds}ct"
+  fi
+
+  if have qm; then
+    # `qm list` = VMID NAME STATUS MEM(MB) BOOTDISK(GB) PID
+    while IFS='|' read -r vmid name status; do
+      case "$vmid" in ''|*[!0-9]*) continue ;; esac
+      total=$(( total + 1 ))
+      if [ "$status" = "running" ]; then
+        running=$(( running + 1 ))
+      else
+        PVE_FAILED="$(printf '%s\n%s (VM %s)|%s|Virtual machine %s' "$PVE_FAILED" "${name:-$vmid}" "$vmid" "$status" "$status")"
+      fi
+    done <<EOF
+$(qm list 2>/dev/null | awk 'NR>1 && $1 ~ /^[0-9]+$/ { printf "%s|%s|%s\n", $1, $2, $3 }')
+EOF
+    kinds="${kinds}vm"
+  fi
+
+  if have systemctl; then
+    local unit
+    for unit in pveproxy pvedaemon pvestatd pve-cluster pve-firewall spiceproxy corosync; do
+      systemctl cat "${unit}.service" >/dev/null 2>&1 || continue
+      total=$(( total + 1 ))
+      if systemctl is-active --quiet "${unit}.service" 2>/dev/null; then
+        running=$(( running + 1 ))
+      else
+        PVE_FAILED="$(printf '%s\n%s|inactive|Service Proxmox tidak aktif' "$PVE_FAILED" "${unit}.service")"
+      fi
+    done
+  fi
+
+  case "$kinds" in
+    ctvm|vmct) PVE_KIND="both" ;;
+    ct)        PVE_KIND="lxc" ;;
+    vm)        PVE_KIND="qemu" ;;
+    *)         PVE_KIND="pve" ;;
+  esac
+
+  PVE_TOTAL="$total"
+  PVE_RUNNING="$running"
+}
+
 collect_services() {
   SERVICE_SOURCE="$(detect_init)"
   case "$SERVICE_SOURCE" in
@@ -368,12 +527,17 @@ collect_services() {
   esac
   SERVICES_FAILED_COUNT="$(printf '%s\n' "$SERVICES_FAILED" | awk 'NF' | wc -l | tr -d ' ')"
   SERVICES_FAILED_COUNT="$(num_or_zero "$SERVICES_FAILED_COUNT")"
+
+  collect_docker
+  collect_kubernetes
+  collect_proxmox
 }
 
-# Builds {"source":"...","failed":[{"name":"...","state":"...","description":"..."}]}
-build_services_json() {
+# failed_array_json <newline separated "name|state|description">
+# Menghasilkan array JSON dari daftar yang dipisah karakter "|".
+failed_array_json() {
   local name state desc first=1
-  printf '{"source":"%s","failed":[' "$(json_escape "$SERVICE_SOURCE")"
+  printf '['
   while IFS='|' read -r name state desc; do
     [ -z "$name" ] && continue
     if [ "$first" -eq 0 ]; then printf ','; fi
@@ -383,9 +547,30 @@ build_services_json() {
       "$(json_escape "$state")" \
       "$(json_escape "$(trim "${desc:-}")")"
   done <<EOF
-$SERVICES_FAILED
+$1
 EOF
-  printf ']}'
+  printf ']'
+}
+
+# platform_json <available> <total> <running> <failed-lines> <extra-json>
+platform_json() {
+  printf '{"available":%s,"total":%s,"running":%s,"failed":%s%s}' \
+    "$1" \
+    "$(num_or_zero "$2")" \
+    "$(num_or_zero "$3")" \
+    "$(failed_array_json "$4")" \
+    "$5"
+}
+
+# Builds the whole services object: init-system failures plus the container /
+# virtualization platform snapshots (Docker, Kubernetes, Proxmox).
+build_services_json() {
+  printf '{"source":"%s","failed":%s,"docker":%s,"kubernetes":%s,"proxmox":%s}' \
+    "$(json_escape "$SERVICE_SOURCE")" \
+    "$(failed_array_json "$SERVICES_FAILED")" \
+    "$(platform_json "$DOCKER_AVAILABLE" "$DOCKER_TOTAL" "$DOCKER_RUNNING" "$DOCKER_FAILED" "")" \
+    "$(platform_json "$KUBE_AVAILABLE" "$KUBE_TOTAL" "$KUBE_RUNNING" "$KUBE_FAILED" "")" \
+    "$(platform_json "$PVE_AVAILABLE" "$PVE_TOTAL" "$PVE_RUNNING" "$PVE_FAILED" ",\"kind\":\"$(json_escape "$PVE_KIND")\"")"
 }
 
 # ---------------------------------------------------------------------------
@@ -496,10 +681,37 @@ run_once() {
   if send_report "$payload"; then
     if [ "$UPTIME_SEND_LOGS" = "true" ]; then
       send_log "info" "agent" "Laporan metrik terkirim: CPU ${CPU_PERCENT}% | RAM ${MEM_PERCENT}% | Disk ${DISK_PERCENT}% | ${OS_HOSTNAME}"
+      # Catat ke log juga ketika ada yang mati, agar bisa ditelusuri langsung
+      # dari halaman Log Agent tanpa menunggu insiden.
+      report_failure_logs
     fi
     return 0
   fi
   return 1
+}
+
+# Susun ringkasan kegagalan (service/container/pod/guest) dan kirim sebagai
+# satu baris log agar mudah dilihat di dashboard. Menggunakan variabel global
+# FAILURE_PARTS sebagai akumulator.
+FAILURE_PARTS=""
+
+# append_failures <label> <newline separated "name|state|desc">
+append_failures() {
+  local label="$1" list="$2" names
+  [ -z "$list" ] && return
+  names="$(printf '%s\n' "$list" | awk -F'|' 'NF { printf "%s%s", (n++ ? ", " : ""), $1 }')"
+  [ -z "$names" ] && return
+  FAILURE_PARTS="${FAILURE_PARTS}${FAILURE_PARTS:+; }${label}: ${names}"
+}
+
+report_failure_logs() {
+  FAILURE_PARTS=""
+  append_failures "Service" "$SERVICES_FAILED"
+  append_failures "Docker" "$DOCKER_FAILED"
+  append_failures "Kubernetes" "$KUBE_FAILED"
+  append_failures "Proxmox" "$PVE_FAILED"
+  [ -z "$FAILURE_PARTS" ] && return
+  send_log "warn" "services" "Terdeteksi komponen bermasalah — ${FAILURE_PARTS}"
 }
 
 run_print() {
@@ -522,6 +734,9 @@ ${SCRIPT_NAME} self-test
   load (1/5/15) .. ${LOAD_1} ${LOAD_5} ${LOAD_15}
   uptime ......... ${UPTIME_SECONDS}s
   services ....... ${SERVICE_SOURCE} (${SERVICES_FAILED_COUNT} gagal)
+  docker ......... ${DOCKER_AVAILABLE} (${DOCKER_RUNNING}/${DOCKER_TOTAL} berjalan)
+  kubernetes ..... ${KUBE_AVAILABLE} (${KUBE_RUNNING}/${KUBE_TOTAL} pod berjalan)
+  proxmox ........ ${PVE_AVAILABLE} (${PVE_RUNNING}/${PVE_TOTAL} guest aktif${PVE_KIND:+, jenis ${PVE_KIND}})
   server url ..... ${UPTIME_SERVER_URL:-<unset>}
   token .......... ${UPTIME_AGENT_TOKEN:+set}${UPTIME_AGENT_TOKEN:-<unset>}
   interval ....... ${UPTIME_INTERVAL}s
@@ -529,6 +744,18 @@ EOF
   if [ "$SERVICES_FAILED_COUNT" -gt 0 ]; then
     printf 'Service yang gagal:\n' >&2
     printf '%s\n' "$SERVICES_FAILED" | awk -F'|' 'NF { printf "  - %s (%s)\n", $1, $2 }' >&2
+  fi
+  if [ "$DOCKER_AVAILABLE" = "true" ] && [ -n "$DOCKER_FAILED" ]; then
+    printf 'Kontainer Docker bermasalah:\n' >&2
+    printf '%s\n' "$DOCKER_FAILED" | awk -F'|' 'NF { printf "  - %s (%s)\n", $1, $2 }' >&2
+  fi
+  if [ "$KUBE_AVAILABLE" = "true" ] && [ -n "$KUBE_FAILED" ]; then
+    printf 'Pod Kubernetes bermasalah:\n' >&2
+    printf '%s\n' "$KUBE_FAILED" | awk -F'|' 'NF { printf "  - %s (%s)\n", $1, $2 }' >&2
+  fi
+  if [ "$PVE_AVAILABLE" = "true" ] && [ -n "$PVE_FAILED" ]; then
+    printf 'Guest Proxmox bermasalah:\n' >&2
+    printf '%s\n' "$PVE_FAILED" | awk -F'|' 'NF { printf "  - %s (%s)\n", $1, $2 }' >&2
   fi
 }
 
@@ -652,6 +879,9 @@ Environment / config ($CONF_FILE):
   UPTIME_AGENT_TOKEN  the agt_... token shown when creating the agent
   UPTIME_INTERVAL     seconds between reports (default 60)
   UPTIME_SEND_LOGS    "true" to also push connection-failure logs
+  UPTIME_CHECK_DOCKER      "true" to inspect Docker containers (default true)
+  UPTIME_CHECK_KUBERNETES  "true" to inspect Kubernetes pods (default true)
+  UPTIME_CHECK_PROXMOX     "true" to inspect Proxmox VE guests (default true)
 EOF
 }
 

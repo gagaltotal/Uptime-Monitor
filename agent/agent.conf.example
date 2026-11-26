@@ -20,5 +20,16 @@ UPTIME_INTERVAL=60
 # Set to "true" to stream startup/report logs to the API for the dashboard.
 UPTIME_SEND_LOGS="true"
 
+# Detect and report container/virtualization platforms. When enabled, the
+# agent inspects the host and sends a `services.docker`, `services.kubernetes`
+# and `services.proxmox` snapshot with each report. Failures are logged and
+# turned into incidents in the dashboard. Each check is a no-op when the
+# corresponding tool is not installed.
+#
+# Set any of them to "false" to skip that check entirely.
+UPTIME_CHECK_DOCKER="true"
+UPTIME_CHECK_KUBERNETES="true"
+UPTIME_CHECK_PROXMOX="true"
+
 # Optional HTTP timeout (seconds).
 UPTIME_HTTP_TIMEOUT=15

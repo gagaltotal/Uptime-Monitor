@@ -52,6 +52,9 @@ const AGENT_INCIDENT_TYPE = {
   disk: 'Disk Penuh',
   load: 'Load Tinggi',
   service: 'Service Gagal',
+  docker: 'Kontainer Docker',
+  kubernetes: 'Pod Kubernetes',
+  proxmox: 'Guest Proxmox',
   reported: 'Dilaporkan Agent',
 };
 

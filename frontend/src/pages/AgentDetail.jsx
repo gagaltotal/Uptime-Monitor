@@ -46,6 +46,9 @@ const LOG_LEVELS = [
 // Jumlah log per halaman agar daftar tidak memanjang ke bawah.
 const LOG_PAGE_SIZE = 10;
 
+// Jumlah insiden per halaman pada daftar insiden detail agent.
+const INCIDENT_PAGE_SIZE = 10;
+
 const LEVEL_COLOR = {
   debug: 'text.secondary',
   info: 'info.main',
@@ -188,7 +191,7 @@ function MetricChart({ title, metrics, field, unit, color }) {
   );
 }
 
-function LogPagination({ page, totalPages, total, pageSize, onChange }) {
+function LogPagination({ page, totalPages, total, pageSize, onChange, itemLabel = 'log' }) {
   const pageNumbers = useMemo(() => {
     const windowSize = 5;
     const end = Math.min(totalPages, Math.max(page + Math.floor(windowSize / 2), windowSize));
@@ -207,7 +210,7 @@ function LogPagination({ page, totalPages, total, pageSize, onChange }) {
   return (
     <Stack spacing={1.5} sx={{ mb: 2 }}>
       <Typography variant="caption" color="text.secondary" textAlign="center">
-        Menampilkan {firstItem}–{lastItem} dari {total} log
+        Menampilkan {firstItem}–{lastItem} dari {total} {itemLabel}
       </Typography>
       {hasMultiplePages && (
         <Stack
@@ -282,6 +285,9 @@ function IncidentRow({ incident }) {
     disk: 'Disk Penuh',
     load: 'Load Tinggi',
     service: 'Service Gagal',
+    docker: 'Kontainer Docker',
+    kubernetes: 'Pod Kubernetes',
+    proxmox: 'Guest Proxmox',
     reported: 'Dilaporkan Agent',
   }[incident.type] || incident.type;
 
@@ -317,6 +323,118 @@ function IncidentRow({ incident }) {
   );
 }
 
+// Satu blok status untuk platform container/virtualisasi (Docker, Kubernetes,
+// Proxmox). Menampilkan "tidak tersedia" bila tooling platform tidak ada atau
+// tidak bisa dibaca, "normal" bila komponen sudah berjalan, dan daftar
+// komponen gagal lengkap dengan state-nya.
+function PlatformSection({ title, subtitle, platform }) {
+  const checkedLabel = platform?.checkedAt
+    ? `Dicek ${new Date(platform.checkedAt).toLocaleString('id-ID')}`
+    : null;
+
+  if (!platform || platform.available !== true) {
+    return (
+      <Stack
+        direction="row"
+        spacing={1.5}
+        alignItems="center"
+        sx={{ px: 2.5, py: 1.75, borderBottom: (t) => `1px solid ${t.palette.surface.line}` }}
+      >
+        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'text.disabled' }} />
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="body2" fontWeight={600}>
+            {title}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {subtitle ? `${subtitle} · ` : ''}Tidak terdeteksi / tidak dapat diakses.
+          </Typography>
+        </Box>
+      </Stack>
+    );
+  }
+
+  const failed = platform.failed || [];
+  const healthy = failed.length === 0;
+  const runningLabel =
+    platform.total != null && platform.total > 0
+      ? ` (${platform.running}/${platform.total} berjalan)`
+      : '';
+
+  return (
+    <>
+      <Stack
+        direction="row"
+        spacing={1.5}
+        alignItems="center"
+        sx={{ px: 2.5, py: 1.75, borderBottom: (t) => `1px solid ${t.palette.surface.line}` }}
+      >
+        <Box
+          sx={{
+            width: 8,
+            height: 8,
+            borderRadius: '50%',
+            bgcolor: healthy ? 'status.up' : 'status.down',
+            flexShrink: 0,
+          }}
+        />
+        <Box sx={{ minWidth: 0, flex: 1 }}>
+          <Typography variant="body2" fontWeight={600}>
+            {title}
+            {runningLabel}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {subtitle ? `${subtitle} · ` : ''}
+            {healthy
+              ? `Semua komponen berjalan normal${
+                  platform.total ? ` (${platform.total} terpantau)` : ''
+                }.`
+              : `${failed.length} komponen bermasalah.`}
+          </Typography>
+        </Box>
+        {checkedLabel && (
+          <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto', whiteSpace: 'nowrap' }}>
+            {checkedLabel}
+          </Typography>
+        )}
+      </Stack>
+      {failed.map((item) => (
+        <Stack
+          key={`${title}-${item.name}`}
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={1}
+          alignItems={{ xs: 'flex-start', sm: 'center' }}
+          sx={{
+            px: 2.5,
+            py: 1.25,
+            borderBottom: (t) => `1px solid ${t.palette.surface.line}`,
+            '&:last-of-type': { borderBottom: 'none' },
+          }}
+        >
+          <Typography
+            variant="body2"
+            fontWeight={600}
+            sx={{ fontFamily: (t) => t.typography.fontFamilyMono, wordBreak: 'break-all' }}
+          >
+            {item.name}
+          </Typography>
+          <Chip
+            size="small"
+            label={item.state || 'failed'}
+            color="error"
+            variant="outlined"
+            sx={{ fontFamily: (t) => t.typography.fontFamilyMono, fontSize: '0.65rem' }}
+          />
+          {item.description && (
+            <Typography variant="caption" color="text.secondary">
+              {item.description}
+            </Typography>
+          )}
+        </Stack>
+      ))}
+    </>
+  );
+}
+
 export default function AgentDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -327,6 +445,8 @@ export default function AgentDetail() {
   const [stats, setStats] = useState(null);
   const [metrics, setMetrics] = useState([]);
   const [incidents, setIncidents] = useState([]);
+  const [incidentTotal, setIncidentTotal] = useState(0);
+  const [incidentPage, setIncidentPage] = useState(1);
   const [logs, setLogs] = useState([]);
   const [logTotal, setLogTotal] = useState(0);
   const [logPage, setLogPage] = useState(1);
@@ -337,6 +457,10 @@ export default function AgentDetail() {
   const [tokenOpen, setTokenOpen] = useState(false);
   const [issuedToken, setIssuedToken] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const incidentSectionRef = useRef(null);
+  const incidentPageInitialized = useRef(false);
+  const incidentPageRef = useRef(incidentPage);
+  const incidentIdsRef = useRef(new Set());
   const logSectionRef = useRef(null);
   const logPageInitialized = useRef(false);
   const logPageRef = useRef(logPage);
@@ -347,17 +471,19 @@ export default function AgentDetail() {
     logLevelRef.current = logLevel;
   }, [logPage, logLevel]);
 
+  useEffect(() => {
+    incidentPageRef.current = incidentPage;
+  }, [incidentPage]);
+
   const loadAll = useCallback(async () => {
     try {
-      const [detailRes, statsRes, incidentsRes] = await Promise.all([
+      const [detailRes, statsRes] = await Promise.all([
         api.get(`/agents/${id}`),
         api.get(`/agents/${id}/stats?range=${range}`),
-        api.get(`/agents/${id}/incidents`),
       ]);
       setAgent(detailRes.data.agent);
       setSummary(detailRes.data.summary);
       setStats(statsRes.data.stats);
-      setIncidents(incidentsRes.data.incidents);
     } catch (err) {
       if (err.response?.status === 404) {
         enqueueSnackbar('Agent tidak ditemukan.', { variant: 'error' });
@@ -367,6 +493,25 @@ export default function AgentDetail() {
       }
     }
   }, [id, range, enqueueSnackbar, navigate]);
+
+  const loadIncidents = useCallback(async () => {
+    try {
+      const params = new URLSearchParams({
+        page: String(incidentPage),
+        limit: String(INCIDENT_PAGE_SIZE),
+      });
+      const res = await api.get(`/agents/${id}/incidents?${params.toString()}`);
+      setIncidents(res.data.incidents);
+      setIncidentTotal(res.data.total);
+      // Catat id yang tampil agar event socket bisa membedakan insiden baru
+      // dengan insiden yang hanya berubah status (resolve/update).
+      const ids = incidentIdsRef.current;
+      res.data.incidents.forEach((incident) => ids.add(incident._id));
+    } catch {
+      setIncidents([]);
+      setIncidentTotal(0);
+    }
+  }, [id, incidentPage]);
 
   const loadMetrics = useCallback(async () => {
     try {
@@ -399,8 +544,21 @@ export default function AgentDetail() {
   }, [loadMetrics]);
 
   useEffect(() => {
+    loadIncidents();
+  }, [loadIncidents]);
+
+  useEffect(() => {
     loadLogs();
   }, [loadLogs]);
+
+  // Kembali ke awal daftar insiden setiap kali halaman diganti.
+  useEffect(() => {
+    if (!incidentPageInitialized.current) {
+      incidentPageInitialized.current = true;
+      return;
+    }
+    incidentSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [incidentPage]);
 
   // Kembali ke awal daftar log setiap kali halaman diganti.
   useEffect(() => {
@@ -432,9 +590,26 @@ export default function AgentDetail() {
 
   useSocketEvent('agent:incident', (incident) => {
     if (incident?.agent !== id && incident?.agent?._id !== id) return;
+
+    // Insiden baru (belum pernah tampil) hanya disisipkan saat berada di
+    // halaman pertama, agar daftar tetap konsisten dengan pagination
+    // server-side. Insiden yang sudah tampil di halaman ini selalu
+    // diperbarui in-place (mis. saat berubah menjadi resolved).
+    const isNew = !incidentIdsRef.current.has(incident._id);
+    if (isNew) {
+      incidentIdsRef.current.add(incident._id);
+      setIncidentTotal((prev) => prev + 1);
+      if (incidentPageRef.current !== 1) return;
+    }
+
     setIncidents((prev) => {
-      const next = prev.filter((i) => i._id !== incident._id);
-      return [incident, ...next].slice(0, 100);
+      if (!prev.some((i) => i._id === incident._id)) {
+        // Hanya sisipkan insiden baru yang berstatus ongoing; insiden yang
+        // sudah selesai tidak perlu muncul di puncak daftar.
+        if (incident.status !== 'ongoing') return prev;
+        return [incident, ...prev].slice(0, INCIDENT_PAGE_SIZE);
+      }
+      return prev.map((i) => (i._id === incident._id ? incident : i));
     });
   });
 
@@ -494,11 +669,16 @@ export default function AgentDetail() {
   const current = agent?.currentMetrics || {};
   const hardware = agent?.hardware || {};
   const totalLogPages = Math.max(1, Math.ceil(logTotal / LOG_PAGE_SIZE));
+  const totalIncidentPages = Math.max(1, Math.ceil(incidentTotal / INCIDENT_PAGE_SIZE));
 
   // Jaga agar halaman aktif tidak melewati jumlah halaman yang tersedia.
   useEffect(() => {
     if (logPage > totalLogPages) setLogPage(totalLogPages);
   }, [logPage, totalLogPages]);
+
+  useEffect(() => {
+    if (incidentPage > totalIncidentPages) setIncidentPage(totalIncidentPages);
+  }, [incidentPage, totalIncidentPages]);
 
 
   const storageSummary = useMemo(() => {
@@ -706,6 +886,7 @@ export default function AgentDetail() {
         Status Service
       </Typography>
       <Paper variant="outlined" sx={{ mb: 3 }}>
+        {/* Service init (systemd / OpenRC) */}
         {!agent.currentServices || agent.currentServices.source === 'none' || !agent.currentServices.checkedAt ? (
           <Box sx={{ textAlign: 'center', py: 4 }}>
             <Typography color="text.secondary">
@@ -768,6 +949,53 @@ export default function AgentDetail() {
               </Stack>
             ))}
           </>
+        )}
+
+        {/* Platform container / virtualisasi — hanya tampil di bawah service init.
+            `checkedAt` platform mengikuti jam laporan terakhir agent. */}
+        {(agent.currentServices?.docker ||
+          agent.currentServices?.kubernetes ||
+          agent.currentServices?.proxmox) && (
+          <Box
+            sx={{
+              borderTop: (t) => `1px solid ${t.palette.surface.line}`,
+            }}
+          >
+            <Typography variant="subtitle2" sx={{ px: 2.5, pt: 2 }}>
+              Container & Virtualisasi
+            </Typography>
+            <PlatformSection
+              title="Docker"
+              subtitle="Kontainer"
+              platform={
+                agent.currentServices?.docker
+                  ? { ...agent.currentServices.docker, checkedAt: agent.currentServices.checkedAt }
+                  : null
+              }
+            />
+            <PlatformSection
+              title="Kubernetes"
+              subtitle="Pod"
+              platform={
+                agent.currentServices?.kubernetes
+                  ? { ...agent.currentServices.kubernetes, checkedAt: agent.currentServices.checkedAt }
+                  : null
+              }
+            />
+            <PlatformSection
+              title="Proxmox VE"
+              subtitle={
+                agent.currentServices?.proxmox?.kind
+                  ? `Guest (${agent.currentServices.proxmox.kind})`
+                  : 'Guest'
+              }
+              platform={
+                agent.currentServices?.proxmox
+                  ? { ...agent.currentServices.proxmox, checkedAt: agent.currentServices.checkedAt }
+                  : null
+              }
+            />
+          </Box>
         )}
       </Paper>
 
@@ -836,15 +1064,25 @@ export default function AgentDetail() {
       <Typography variant="h6" sx={{ mb: 1.5 }}>
         Insiden
       </Typography>
-      <Paper variant="outlined" sx={{ mb: 3 }}>
-        {incidents.length === 0 ? (
-          <Box sx={{ textAlign: 'center', py: 4 }}>
-            <Typography color="text.secondary">Belum ada insiden tercatat.</Typography>
-          </Box>
-        ) : (
-          incidents.map((incident) => <IncidentRow key={incident._id} incident={incident} />)
-        )}
-      </Paper>
+      <Box ref={incidentSectionRef} sx={{ scrollMarginTop: 16 }}>
+        <Paper variant="outlined" sx={{ mb: 1 }}>
+          {incidents.length === 0 ? (
+            <Box sx={{ textAlign: 'center', py: 4 }}>
+              <Typography color="text.secondary">Belum ada insiden tercatat.</Typography>
+            </Box>
+          ) : (
+            incidents.map((incident) => <IncidentRow key={incident._id} incident={incident} />)
+          )}
+        </Paper>
+        <LogPagination
+          page={Math.min(incidentPage, totalIncidentPages)}
+          totalPages={totalIncidentPages}
+          total={incidentTotal}
+          pageSize={INCIDENT_PAGE_SIZE}
+          itemLabel="insiden"
+          onChange={setIncidentPage}
+        />
+      </Box>
 
       <Box ref={logSectionRef} sx={{ scrollMarginTop: 16 }}>
         <Stack

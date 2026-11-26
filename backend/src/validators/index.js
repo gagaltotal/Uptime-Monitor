@@ -41,6 +41,29 @@ function normalizeTags(tags) {
   return result;
 }
 
+// Satu entri kegagalan pada payload `services` agent — dipakai untuk service
+// init (systemd/OpenRC) maupun container/pod/guest (Docker/Kubernetes/Proxmox).
+function failedServiceEntry() {
+  return Joi.object({
+    name: Joi.string().trim().max(200).required(),
+    state: Joi.string().trim().max(40).allow('').default(''),
+    description: Joi.string().trim().max(300).allow('').default(''),
+  });
+}
+
+// Snapshot satu platform container/virtualisasi dari agent. `available` false
+// berarti tooling platform tidak terpasang/tidak dapat diakses di host.
+function platformPayload(extra) {
+  const fields = {
+    available: Joi.boolean().default(false),
+    total: Joi.number().integer().min(0).default(0),
+    running: Joi.number().integer().min(0).default(0),
+    failed: Joi.array().items(failedServiceEntry()).max(500).default([]),
+  };
+  if (extra) fields.kind = extra;
+  return Joi.object(fields);
+}
+
 const schemas = {
   setup: Joi.object({
     name: Joi.string().trim().min(2).max(100).required(),
@@ -341,19 +364,14 @@ const schemas = {
       ).default([]),
     }).default({}),
     osInfo: Joi.object().unknown(true),
-    // Daftar service yang berstatus gagal di host (systemd / OpenRC).
+    // Daftar service yang berstatus gagal di host (systemd / OpenRC) plus
+    // snapshot platform container/virtualisasi (Docker, Kubernetes, Proxmox).
     services: Joi.object({
       source: Joi.string().valid('systemd', 'openrc', 'none').default('none'),
-      failed: Joi.array()
-        .items(
-          Joi.object({
-            name: Joi.string().trim().max(200).required(),
-            state: Joi.string().trim().max(40).allow('').default(''),
-            description: Joi.string().trim().max(300).allow('').default(''),
-          })
-        )
-        .max(200)
-        .default([]),
+      failed: Joi.array().items(failedServiceEntry()).max(200).default([]),
+      docker: platformPayload(),
+      kubernetes: platformPayload(),
+      proxmox: platformPayload(Joi.string().valid('lxc', 'qemu', 'both', 'pve', '').default('')),
     }),
     message: Joi.string().trim().max(500).allow(''),
   }),

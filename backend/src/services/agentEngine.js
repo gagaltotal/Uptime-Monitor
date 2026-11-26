@@ -113,11 +113,24 @@ async function handleReport(agent, payload = {}) {
 
   const services = payload.services || {};
   const failedServices = Array.isArray(services.failed) ? services.failed : [];
-  if (services.source && services.source !== 'none') {
+  const docker = normalizePlatform(services.docker);
+  const kubernetes = normalizePlatform(services.kubernetes);
+  const proxmox = normalizeProxmox(services.proxmox);
+  const hasInitInfo = services.source && services.source !== 'none';
+
+  // Simpan snapshot service/container/pod/guest terakhir. Snapshot lama
+  // dipertahankan untuk platform yang tidak dikirim laporan ini (mis. agent
+  // versi lama belum mengirim `docker`), sehingga dashboard tidak kehilangan
+  // data yang sudah ada.
+  if (hasInitInfo || docker || kubernetes || proxmox) {
+    const previous = agent.currentServices || {};
     agent.currentServices = {
-      source: services.source,
+      source: hasInitInfo ? services.source : previous.source || 'none',
       checkedAt: new Date(),
-      failed: failedServices,
+      failed: hasInitInfo ? failedServices : previous.failed || [],
+      docker: docker ?? previous.docker,
+      kubernetes: kubernetes ?? previous.kubernetes,
+      proxmox: proxmox ?? previous.proxmox,
     };
   }
 
@@ -153,11 +166,85 @@ async function handleReport(agent, payload = {}) {
   }
 
   await evaluateThresholds(agent, metrics);
-  if (services.source && services.source !== 'none') {
+  if (hasInitInfo) {
     await evaluateServices(agent, failedServices);
   }
+  await evaluatePlatform(agent, 'docker', docker, 'Docker');
+  await evaluatePlatform(agent, 'kubernetes', kubernetes, 'Kubernetes');
+  await evaluatePlatform(agent, 'proxmox', proxmox, 'Proxmox', 'guest');
 
   return metric;
+}
+
+// Normalisasi snapshot platform Docker/Kubernetes dari payload agent. `null`
+// berarti platform tidak dilaporkan sama sekali (mis. agent versi lama atau
+// pengecekan dimatikan), sehingga snapshot lama dibiarkan apa adanya.
+function normalizePlatform(platform) {
+  if (!platform || typeof platform !== 'object') return null;
+  if (platform.available !== true) {
+    // Platform terdeteksi tidak tersedia — simpan sebagai tidak tersedia.
+    return { available: false, total: 0, running: 0, failed: [] };
+  }
+  return {
+    available: true,
+    total: Number(platform.total) || 0,
+    running: Number(platform.running) || 0,
+    failed: Array.isArray(platform.failed) ? platform.failed : [],
+  };
+}
+
+function normalizeProxmox(proxmox) {
+  const base = normalizePlatform(proxmox);
+  if (!base) return null;
+  return { ...base, kind: typeof proxmox.kind === 'string' ? proxmox.kind : '' };
+}
+
+// Satu insiden per platform (docker/kubernetes/proxmox) yang dibuat saat ada
+// komponen gagal dan otomatis resolve saat semuanya sehat. Konsisten dengan
+// insiden `service` yang sudah ada.
+const PLATFORM_LABELS = {
+  docker: 'Kontainer Docker',
+  kubernetes: 'Pod Kubernetes',
+  proxmox: 'Guest Proxmox',
+};
+
+async function evaluatePlatform(agent, type, platform, label, unit = 'komponen') {
+  if (!platform) return;
+
+  const failed = Array.isArray(platform.failed) ? platform.failed : [];
+  const ongoing = await AgentIncident.findOne({ agent: agent._id, type, status: 'ongoing' });
+
+  if (!platform.available || failed.length === 0) {
+    if (ongoing) await resolveIncident(agent, type);
+    return;
+  }
+
+  const names = failed
+    .slice(0, 10)
+    .map((s) => `${s.name}${s.state ? ` (${s.state})` : ''}`)
+    .join(', ');
+  const more = failed.length > 10 ? `, +${failed.length - 10} lagi` : '';
+  const cause = `${label} gagal (${failed.length} ${unit}): ${names}${more}`.slice(0, 500);
+
+  if (!ongoing) {
+    const incident = await AgentIncident.create({
+      agent: agent._id,
+      status: 'ongoing',
+      type,
+      severity: 'critical',
+      cause,
+      startedAt: new Date(),
+      notifiedDown: true,
+    });
+    socket.emitAgentIncident(incident);
+    notifier
+      .notifyDown(notifierTarget(agent), incident)
+      .catch((e) => logger.warn(`notifyDown (agent ${type}) failed`, e.message));
+  } else if (ongoing.cause !== cause) {
+    ongoing.cause = cause;
+    await ongoing.save();
+    socket.emitAgentIncident(ongoing);
+  }
 }
 
 // Raises one "service" incident listing every failed unit. The incident is

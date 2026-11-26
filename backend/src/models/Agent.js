@@ -1,6 +1,43 @@
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 
+// Satu entri kegagalan service/container/pod/guest. Dipakai di beberapa
+// tempat (init service, Docker, Kubernetes, Proxmox) sehingga didefinisikan
+// satu kali.
+const failedEntrySchema = new mongoose.Schema(
+  {
+    name: { type: String, maxlength: 200 },
+    state: { type: String, maxlength: 40 },
+    description: { type: String, maxlength: 300 },
+  },
+  { _id: false }
+);
+
+// Ringkasan satu platform container/virtualisasi pada laporan terakhir.
+// `available` false berarti tooling platform tidak ada / tidak dapat diakses,
+// sehingga dashboard menampilkan status "tidak tersedia" alih-alih "sehat".
+const platformSchema = new mongoose.Schema(
+  {
+    available: { type: Boolean, default: false },
+    total: { type: Number, default: 0 },
+    running: { type: Number, default: 0 },
+    failed: { type: [failedEntrySchema], default: [] },
+  },
+  { _id: false }
+);
+
+// Proxmox menambahkan info jenis guest yang dikelola (lxc/qemu/both/pve).
+const proxmoxSchema = new mongoose.Schema(
+  {
+    available: { type: Boolean, default: false },
+    total: { type: Number, default: 0 },
+    running: { type: Number, default: 0 },
+    failed: { type: [failedEntrySchema], default: [] },
+    kind: { type: String, maxlength: 20, default: '' },
+  },
+  { _id: false }
+);
+
 const agentSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 200 },
@@ -53,23 +90,17 @@ const agentSchema = new mongoose.Schema(
     hardware: { type: mongoose.Schema.Types.Mixed, default: {} },
     os_info: { type: mongoose.Schema.Types.Mixed },
 
-    // Snapshot status service dari laporan terakhir (hanya service yang gagal).
+    // Snapshot status service dari laporan terakhir. Mencakup service init
+    // (systemd/OpenRC) dan platform container/virtualisasi (Docker,
+    // Kubernetes, Proxmox VE) yang terdeteksi di host. Semua sub-dokumen
+    // opsional agar agent versi lama tetap valid.
     currentServices: {
       source: { type: String, enum: ['systemd', 'openrc', 'none'], default: 'none' },
       checkedAt: { type: Date },
-      failed: {
-        type: [
-          new mongoose.Schema(
-            {
-              name: { type: String, maxlength: 200 },
-              state: { type: String, maxlength: 40 },
-              description: { type: String, maxlength: 300 },
-            },
-            { _id: false }
-          ),
-        ],
-        default: [],
-      },
+      failed: { type: [failedEntrySchema], default: [] },
+      docker: { type: platformSchema, default: undefined },
+      kubernetes: { type: platformSchema, default: undefined },
+      proxmox: { type: proxmoxSchema, default: undefined },
     },
 
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
