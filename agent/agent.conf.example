@@ -31,5 +31,21 @@ UPTIME_CHECK_DOCKER="true"
 UPTIME_CHECK_KUBERNETES="true"
 UPTIME_CHECK_PROXMOX="true"
 
+# ---- Self-update -----------------------------------------------------------
+# `uptime-agent.sh --update` downloads the newest script from the repository,
+# installs it over the current one and restarts the service. The default source
+# is the project's GitHub raw URL; point it elsewhere (internal mirror) if you
+# host your own copy.
+UPTIME_UPDATE_URL="https://raw.githubusercontent.com/gagaltotal/Uptime-Monitor/main/agent/uptime-agent.sh"
+
+# File that --update replaces. Leave unset to update the script that is
+# currently running (the right choice for a normal install).
+# UPTIME_UPDATE_TARGET="/usr/local/bin/uptime-agent.sh"
+
+# Set to "true" to check for a newer script on every loop cycle and install it
+# automatically. The agent restarts itself so the next report uses the new
+# script. Requires write access to the script path (run the service as root).
+UPTIME_AUTO_UPDATE="false"
+
 # Optional HTTP timeout (seconds).
 UPTIME_HTTP_TIMEOUT=15

@@ -411,6 +411,9 @@ UPTIME_HTTP_TIMEOUT=10                           # detik
 | `--once` | Kumpulkan dan kirim satu laporan, lalu keluar |
 | `--print` | Kumpulkan dan cetak JSON payload tanpa kirim |
 | `--selftest` | Kumpulkan metrik dan cetak ringkasan human-readable |
+| `--update [--yes]` | Unduh script terbaru dari repository, pasang di tempat asal, lalu restart service |
+| `--check-update` | Hanya periksa apakah ada versi script terbaru di repository |
+| `--version` | Cetak versi script yang terpasang |
 | `--uninstall [--yes]` | Hentikan dan hapus service, skrip, config, log, serta user `uptime-agent` (wajib root) |
 
 Contoh:
@@ -419,9 +422,22 @@ Contoh:
 /usr/local/bin/uptime-agent.sh --once
 /usr/local/bin/uptime-agent.sh --print
 /usr/local/bin/uptime-agent.sh --selftest
+/usr/local/bin/uptime-agent.sh --version
+/usr/local/bin/uptime-agent.sh --check-update    # ada update?
+sudo /usr/local/bin/uptime-agent.sh --update     # pasang script terbaru + restart
 sudo /usr/local/bin/uptime-agent.sh --uninstall        # minta konfirmasi
 sudo /usr/local/bin/uptime-agent.sh --uninstall --yes  # tanpa konfirmasi
 ```
+
+### Update Agent
+
+Ketika script `agent/uptime-agent.sh` di repository berubah (fitur/metrik baru), host yang sudah terpasang tidak perlu di-uninstall. Jalankan salah satu dari cara berikut:
+
+- **Manual sekali jalan:** `sudo /usr/local/bin/uptime-agent.sh --update`. Agent mengunduh script terbaru dari `UPTIME_UPDATE_URL`, memvalidasi sintaksnya, menyimpan cadangan `uptime-agent.sh.bak`, memasang script baru di lokasi yang sama, lalu merestart service agar laporan berikutnya memakai script terbaru.
+- **Cek saja tanpa memasang:** `uptime-agent.sh --check-update` (tanpa sudo) — membaca berkas `uptime-agent.sh.version` di samping URL dan melaporkan bila ada versi lebih baru.
+- **Otomatis:** set `UPTIME_AUTO_UPDATE="true"` di `agent.conf`. Setiap siklus loop agent memeriksa versi terbaru dan memasangnya sendiri bila berbeda, lalu keluar agar service memuat script baru.
+
+Perbandingan versi memakai `SCRIPT_VERSION` di dalam script dan (bila tersedia) berkas `<UPTIME_UPDATE_URL>.version` di repository. Bila berkas versi tidak ada, agent membandingkan hash isi script sehingga perubahan apa pun di repository tetap terdeteksi. `--update` menolak berkas yang bukan script agent atau yang gagal validasi sintaks.
 
 ### Uninstall Agent
 
@@ -458,6 +474,9 @@ Log: `journalctl -u uptime-agent -f`
 | `UPTIME_CHECK_DOCKER` | `true` | Periksa kontainer Docker (`docker ps -a`) |
 | `UPTIME_CHECK_KUBERNETES` | `true` | Periksa pod Kubernetes (`kubectl get pods -A`) |
 | `UPTIME_CHECK_PROXMOX` | `true` | Periksa guest LXC/VM & daemon inti Proxmox VE |
+| `UPTIME_UPDATE_URL` | URL raw GitHub | Sumber script untuk `--update` (bisa diarahkan ke mirror internal) |
+| `UPTIME_UPDATE_TARGET` | script yang berjalan | Berkas yang diganti saat `--update` |
+| `UPTIME_AUTO_UPDATE` | `false` | `"true"` untuk memasang update otomatis tiap siklus loop |
 | `UPTIME_HTTP_TIMEOUT` | `10` | Detik timeout HTTP |
 
 Config precedence: environment variable → `/etc/uptime-agent/agent.conf`.

@@ -12,6 +12,9 @@
 #   ./uptime-agent.sh --once          # collect + send a single report then exit
 #   ./uptime-agent.sh --print         # collect + print the JSON payload, do NOT send
 #   ./uptime-agent.sh --selftest      # gather metrics without sending, show a summary
+#   sudo ./uptime-agent.sh --update   # install the newest script from the repo + restart
+#   ./uptime-agent.sh --check-update  # only report whether a newer script exists
+#   ./uptime-agent.sh --version       # print the script version
 #   sudo ./uptime-agent.sh --uninstall [--yes]   # remove service, script, config, log & user
 #
 # Configuration (first match wins):
@@ -28,9 +31,16 @@ set -u
 # Constants
 # ---------------------------------------------------------------------------
 readonly SCRIPT_NAME="uptime-agent"
+readonly SCRIPT_VERSION="1.2.0"
 readonly DEFAULT_CONF="/etc/uptime-agent/agent.conf"
 readonly HTTP_TIMEOUT="${UPTIME_HTTP_TIMEOUT:-15}"
 readonly LOG_MAX_BYTES=1900   # keep well under the API's 2000-char limit
+
+# Where --update pulls the newest script from. Override with UPTIME_UPDATE_URL
+# (e.g. an internal mirror). UPDATE_VERSION_URL is derived from UPDATE_URL by
+# appending ".version" so the agent can compare versions without downloading
+# the whole script.
+readonly DEFAULT_UPDATE_URL="https://raw.githubusercontent.com/gagaltotal/Uptime-Monitor/main/agent/uptime-agent.sh"
 
 # ---------------------------------------------------------------------------
 # Load configuration
@@ -46,6 +56,15 @@ UPTIME_SEND_LOGS="${UPTIME_SEND_LOGS:-true}"
 UPTIME_CHECK_DOCKER="${UPTIME_CHECK_DOCKER:-true}"
 UPTIME_CHECK_KUBERNETES="${UPTIME_CHECK_KUBERNETES:-true}"
 UPTIME_CHECK_PROXMOX="${UPTIME_CHECK_PROXMOX:-true}"
+
+# Self-update source. When set, `--update` downloads this URL over the
+# replacement script. `--check-update` fetches UPDATE_URL + ".version" and
+# compares it to SCRIPT_VERSION. Leave empty to disable remote updates.
+UPTIME_UPDATE_URL="${UPTIME_UPDATE_URL:-$DEFAULT_UPDATE_URL}"
+
+# Set to "true" to check for a newer script on every report cycle. When a newer
+# version exists the agent installs it and restarts itself automatically.
+UPTIME_AUTO_UPDATE="${UPTIME_AUTO_UPDATE:-false}"
 
 CONF_FILE="${UPTIME_AGENT_CONF:-$DEFAULT_CONF}"
 if [ -r "$CONF_FILE" ]; then
@@ -838,6 +857,315 @@ uninstall_agent() {
   log "Uninstall ${SCRIPT_NAME} selesai. Semua komponen telah dibersihkan."
 }
 
+# ---------------------------------------------------------------------------
+# Self-update: ambil script terbaru dari repository lalu pasang di tempat asal.
+# Dipakai oleh `--update` (manual) dan `--check-update` (hanya memeriksa).
+# ---------------------------------------------------------------------------
+# self_path — resolusi absolut lokasi script yang sedang berjalan.
+self_path() {
+  local p="$0" resolved=""
+  if have readlink; then
+    resolved="$(readlink -f "$0" 2>/dev/null)"
+  fi
+  [ -z "$resolved" ] && resolved="$0"
+  case "$resolved" in
+    /*) ;;
+    ./*) resolved="$PWD/${resolved#./}" ;;
+    "")  resolved="$INSTALL_BIN" ;;
+    *)   resolved="$PWD/$resolved" ;;
+  esac
+  printf '%s' "$resolved"
+}
+
+# update_target — berkas yang akan diganti oleh --update. Default: script yang
+# sedang berjalan (agar update dari folder repo pun tetap di tempat yang sama).
+# Bisa dipaksa lewat UPTIME_UPDATE_TARGET.
+update_target() {
+  if [ -n "${UPTIME_UPDATE_TARGET:-}" ]; then
+    printf '%s' "$UPTIME_UPDATE_TARGET"
+    return
+  fi
+  local p; p="$(self_path)"
+  case "$p" in
+    ""|/dev/fd/*|/proc/*|bash|sh) printf '%s' "$INSTALL_BIN" ;;
+    *) printf '%s' "$p" ;;
+  esac
+}
+
+# fetch_url <url> <dest> — unduh URL ke berkas, memakai curl atau wget.
+fetch_url() {
+  local url="${1:-}" dest="${2:-}"
+  [ -z "$url" ] && return 1
+  [ -z "$dest" ] && return 1
+  if have curl; then
+    curl -fsSL -m "$HTTP_TIMEOUT" -o "$dest" "$url" 2>/dev/null && return 0
+  fi
+  if have wget; then
+    wget -q -T "$HTTP_TIMEOUT" -O "$dest" "$url" 2>/dev/null && return 0
+  fi
+  return 1
+}
+
+# file_hash <path> — hash isi berkas (sha256 → sha1 → cksum → ukuran).
+file_hash() {
+  local f="${1:-}"
+  [ -r "$f" ] || return 1
+  if have sha256sum; then
+    sha256sum "$f" 2>/dev/null | awk '{print $1}'; return
+  fi
+  if have sha1sum; then
+    sha1sum "$f" 2>/dev/null | awk '{print $1}'; return
+  fi
+  if have cksum; then
+    cksum "$f" 2>/dev/null | awk '{print $1"-"$2}'; return
+  fi
+  wc -c < "$f" 2>/dev/null | trim
+}
+
+# script_version_of <file> — baca SCRIPT_VERSION dari sebuah salinan script.
+script_version_of() {
+  local f="${1:-}"
+  [ -r "$f" ] || return 1
+  awk -F'"' '/^readonly SCRIPT_VERSION=/ {print $2; exit}' "$f" 2>/dev/null
+}
+
+# version_gt <a> <b> — benar (0) bila versi a lebih baru dari b.
+version_gt() {
+  local a="${1:-0}" b="${2:-0}"
+  [ -z "$a" ] && a=0
+  [ -z "$b" ] && b=0
+  [ "$a" = "$b" ] && return 1
+  awk -v a="$a" -v b="$b" 'BEGIN {
+    n = split(a, A, "."); m = split(b, B, ".");
+    k = (n > m ? n : m);
+    for (i = 1; i <= k; i++) {
+      ai = A[i] + 0; bi = B[i] + 0;
+      if (ai > bi) exit 0;
+      if (ai < bi) exit 1;
+    }
+    exit 1;
+  }'
+}
+
+# install_script_file <src> <target> — pasang script baru secara atomik,
+# menjaga permission dan menyimpan cadangan .bak untuk rollback.
+install_script_file() {
+  local src="${1:-}" target="${2:-}"
+  [ -r "$src" ] || { error "Berkas sumber tidak ditemukan: ${src}"; return 1; }
+
+  local dir; dir="$(dirname "$target")"
+  if [ ! -d "$dir" ]; then
+    error "Direktori tujuan tidak ada: ${dir}"
+    return 1
+  fi
+  if [ ! -w "$dir" ] && { [ ! -e "$target" ] || [ ! -w "$target" ]; }; then
+    error "Tidak punya izin menulis ke ${target}. Jalankan dengan sudo."
+    return 1
+  fi
+
+  local mode="755"
+  if [ -f "$target" ] && have stat; then
+    local m; m="$(stat -c '%a' "$target" 2>/dev/null)"
+    [ -n "$m" ] && mode="$m"
+  fi
+
+  if [ -f "$target" ]; then
+    cp -f "$target" "${target}.bak" 2>/dev/null || warn "Tidak bisa membuat cadangan ${target}.bak."
+  fi
+
+  if ! cp -f "$src" "${target}.new" 2>/dev/null; then
+    error "Gagal menulis berkas baru (${target}.new)."
+    return 1
+  fi
+  chmod "$mode" "${target}.new" 2>/dev/null || true
+
+  if mv -f "${target}.new" "$target" 2>/dev/null; then
+    return 0
+  fi
+  rm -f "${target}.new" 2>/dev/null || true
+  error "Gagal memasang script ke ${target}."
+  return 1
+}
+
+# restart_agent_service — restart service bila terpasang. Mengembalikan 0 bila
+# sebuah service benar-benar direstart.
+restart_agent_service() {
+  if [ -f "$SERVICE_UNIT" ] && have systemctl; then
+    log "Merestart service systemd uptime-agent ..."
+    if systemctl restart uptime-agent 2>/dev/null; then
+      log "Service systemd direstart."
+      return 0
+    fi
+    warn "Gagal merestart service systemd."
+    return 1
+  fi
+  if [ -f "$OPENRC_INIT" ] && have rc-service; then
+    log "Merestart service OpenRC uptime-agent ..."
+    if rc-service uptime-agent restart 2>/dev/null; then
+      log "Service OpenRC direstart."
+      return 0
+    fi
+    warn "Gagal merestart service OpenRC."
+    return 1
+  fi
+  return 1
+}
+
+# update_agent [--yes] — unduh, validasi, dan pasang script terbaru.
+# Return: 0 = sudah terbaru, 10 = update berhasil dipasang, 1 = gagal.
+update_agent() {
+  local assume_yes=0
+  [ "${1:-}" = "--yes" ] && assume_yes=1
+
+  if [ -z "${UPTIME_UPDATE_URL:-}" ]; then
+    error "UPTIME_UPDATE_URL belum diatur — tidak ada sumber update."
+    return 1
+  fi
+
+  local target; target="$(update_target)"
+  log "Memeriksa update ${SCRIPT_NAME} (versi terpasang ${SCRIPT_VERSION}) dari ${UPTIME_UPDATE_URL} ..."
+
+  local tmp; tmp="$(mktemp "${TMPDIR:-/tmp}/${SCRIPT_NAME}.XXXXXX" 2>/dev/null)"
+  if [ -z "$tmp" ]; then
+    error "Tidak bisa membuat berkas sementara."
+    return 1
+  fi
+
+  if ! fetch_url "$UPTIME_UPDATE_URL" "$tmp"; then
+    error "Gagal mengunduh script terbaru dari ${UPTIME_UPDATE_URL}."
+    rm -f "$tmp"
+    return 1
+  fi
+
+  # Pastikan berkas yang diunduh benar-benar script agent ini.
+  if ! grep -q 'SCRIPT_NAME="uptime-agent"' "$tmp" 2>/dev/null; then
+    error "Berkas yang diunduh bukan script ${SCRIPT_NAME} yang sah — update dibatalkan."
+    rm -f "$tmp"
+    return 1
+  fi
+  if ! bash -n "$tmp" 2>/dev/null; then
+    error "Script terbaru gagal validasi sintaks — update dibatalkan."
+    rm -f "$tmp"
+    return 1
+  fi
+
+  local newver; newver="$(script_version_of "$tmp")"
+
+  # Bandingkan isi untuk memastikan tidak ada perubahan.
+  local cur_hash new_hash
+  cur_hash="$(file_hash "$target")"
+  new_hash="$(file_hash "$tmp")"
+  if [ -n "$cur_hash" ] && [ "$cur_hash" = "$new_hash" ]; then
+    log "Agent sudah menggunakan versi terbaru (${newver:-$SCRIPT_VERSION}) — tidak ada perubahan."
+    rm -f "$tmp"
+    return 0
+  fi
+
+  if [ "$assume_yes" -ne 1 ] && [ -t 0 ]; then
+    local ans=""
+    printf 'Pasang %s %s → %s ke %s? [y/N] ' \
+      "$SCRIPT_NAME" "$SCRIPT_VERSION" "${newver:-terbaru}" "$target" >&2
+    read -r ans </dev/tty 2>/dev/null || ans=""
+    case "$ans" in
+      y|Y|yes|YES) ;;
+      *) log "Update dibatalkan."; rm -f "$tmp"; return 0 ;;
+    esac
+  fi
+
+  if ! install_script_file "$tmp" "$target"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  rm -f "$tmp"
+
+  log "Agent diperbarui: ${SCRIPT_VERSION} → ${newver:-unknown} (${target})."
+  if [ "$UPTIME_SEND_LOGS" = "true" ]; then
+    send_log "info" "agent" "Agent diperbarui dari ${SCRIPT_VERSION} ke ${newver:-unknown} pada ${OS_HOSTNAME:-host}."
+  fi
+
+  if restart_agent_service; then
+    return 10
+  fi
+  warn "Update terpasang. Restart agent (mis. systemctl restart uptime-agent) agar script terbaru dipakai."
+  return 10
+}
+
+# check_update — periksa ketersediaan versi baru tanpa memasangnya.
+# Return: 0 = sudah terbaru, 10 = update tersedia, 1 = gagal memeriksa.
+check_update() {
+  if [ -z "${UPTIME_UPDATE_URL:-}" ]; then
+    error "UPTIME_UPDATE_URL belum diatur — tidak ada sumber update."
+    return 1
+  fi
+  log "Versi terpasang: ${SCRIPT_VERSION}"
+
+  # 1) Cara ringan: unduh berkas .version di samping script (bisa ditimpa
+  #    lewat UPTIME_UPDATE_VERSION_URL).
+  local ver_url="${UPTIME_UPDATE_VERSION_URL:-${UPTIME_UPDATE_URL}.version}"
+  local tmpver; tmpver="$(mktemp "${TMPDIR:-/tmp}/${SCRIPT_NAME}.ver.XXXXXX" 2>/dev/null)"
+  if [ -n "$tmpver" ] && fetch_url "$ver_url" "$tmpver"; then
+    local rver; rver="$(trim < "$tmpver")"
+    if [ -n "$rver" ]; then
+      rver="$(printf '%s' "$rver" | cut -d' ' -f1 | cut -d'v' -f2)"
+      log "Versi terbaru  : ${rver}"
+      rm -f "$tmpver"
+      if version_gt "$rver" "$SCRIPT_VERSION"; then
+        log "Update tersedia. Jalankan: sudo $(basename "$0") --update"
+        return 10
+      fi
+      log "Agent sudah versi terbaru."
+      return 0
+    fi
+  fi
+  rm -f "$tmpver"
+
+  # 2) Fallback: unduh script dan bandingkan hash dengan berkas lokal.
+  local tmp; tmp="$(mktemp "${TMPDIR:-/tmp}/${SCRIPT_NAME}.XXXXXX" 2>/dev/null)"
+  if [ -z "$tmp" ] || ! fetch_url "$UPTIME_UPDATE_URL" "$tmp"; then
+    rm -f "$tmp"
+    error "Tidak bisa memeriksa versi terbaru."
+    return 1
+  fi
+  local target; target="$(update_target)"
+  local cur_hash new_hash newver
+  cur_hash="$(file_hash "$target")"
+  new_hash="$(file_hash "$tmp")"
+  newver="$(script_version_of "$tmp")"
+  rm -f "$tmp"
+
+  if [ -n "$cur_hash" ] && [ "$cur_hash" = "$new_hash" ]; then
+    log "Agent sudah versi terbaru (${SCRIPT_VERSION}) — tidak ada perubahan di repository."
+    return 0
+  fi
+  local rev_suffix=""
+  [ -n "$newver" ] && rev_suffix=", terbaru ${newver}"
+  log "Perubahan terdeteksi di repository (lokal ${SCRIPT_VERSION}${rev_suffix})."
+  log "Jalankan: sudo $(basename "$0") --update"
+  return 10
+}
+
+# auto_update_check — dipakai di dalam loop bila UPTIME_AUTO_UPDATE=true.
+# Pemasangan berhasil → keluar agar service (Restart=always) memuat script baru.
+auto_update_check() {
+  [ -z "${UPTIME_UPDATE_URL:-}" ] && return 0
+
+  local target; target="$(update_target)"
+  local dir; dir="$(dirname "$target")"
+  if [ ! -w "$dir" ] && { [ ! -e "$target" ] || [ ! -w "$target" ]; }; then
+    warn "Auto-update aktif tetapi tidak punya izin menulis ke ${target} — auto-update dimatikan."
+    UPTIME_AUTO_UPDATE="false"
+    return 0
+  fi
+
+  local rc=0
+  update_agent --yes >/dev/null 2>&1 || rc=$?
+  if [ "$rc" = "10" ]; then
+    log "Auto-update berhasil dipasang — keluar agar service memuat script terbaru."
+    exit 0
+  fi
+  return 0
+}
+
 run_loop() {
   log "Agent dimulai — interval ${UPTIME_INTERVAL}s, server ${UPTIME_SERVER_URL:-<unset>}."
   if [ "$UPTIME_SEND_LOGS" = "true" ]; then
@@ -846,6 +1174,12 @@ run_loop() {
 
   local failures=0
   while true; do
+    # Auto-update: cek versi terbaru di repository. Jika ada, pasang lalu
+    # restart service agar laporan berikutnya memakai script terbaru.
+    if [ "$UPTIME_AUTO_UPDATE" = "true" ]; then
+      auto_update_check || true
+    fi
+
     if run_once; then
       failures=0
     else
@@ -863,16 +1197,21 @@ run_loop() {
 
 usage() {
   cat >&2 <<EOF
-${SCRIPT_NAME} — Uptime Monitor agent collector
+${SCRIPT_NAME} ${SCRIPT_VERSION} — Uptime Monitor agent collector
 
-Usage: $(basename "$0") [--once|--print|--selftest|--uninstall [--yes]|--help]
+Usage: $(basename "$0") [--once|--print|--selftest|--update [--yes]|--check-update|--version|--uninstall [--yes]|--help]
 
-  --once       collect and send a single report, then exit
-  --print      collect and print the JSON payload without sending
-  --selftest   gather metrics and print a human-readable summary
-  --uninstall  stop and remove the service, script, config, log, and the
-               uptime-agent user (run as root; add --yes to skip the prompt)
-  --help       show this help
+  --once          collect and send a single report, then exit
+  --print         collect and print the JSON payload without sending
+  --selftest      gather metrics and print a human-readable summary
+  --update        download the newest script from the repository, install it
+                  in place and restart the service (run as root when the
+                  script lives in /usr/local/bin; add --yes to skip the prompt)
+  --check-update  only report whether a newer script is available
+  --version       print the installed script version
+  --uninstall     stop and remove the service, script, config, log, and the
+                  uptime-agent user (run as root; add --yes to skip the prompt)
+  --help          show this help
 
 Environment / config ($CONF_FILE):
   UPTIME_SERVER_URL   e.g. https://uptime.example.com
@@ -882,17 +1221,24 @@ Environment / config ($CONF_FILE):
   UPTIME_CHECK_DOCKER      "true" to inspect Docker containers (default true)
   UPTIME_CHECK_KUBERNETES  "true" to inspect Kubernetes pods (default true)
   UPTIME_CHECK_PROXMOX     "true" to inspect Proxmox VE guests (default true)
+  UPTIME_UPDATE_URL        source script for --update (default: repository raw URL)
+  UPTIME_UPDATE_TARGET     file to replace on update (default: current script path)
+  UPTIME_AUTO_UPDATE       "true" to auto-install updates on every loop cycle
 EOF
 }
 
 main() {
+  local rc=0
   case "${1:---loop}" in
-    --once)     run_once ;;
-    --print)    run_print ;;
-    --selftest) run_selftest ;;
-    --uninstall) uninstall_agent "${2:-}" ;;
-    --loop|"")  run_loop ;;
-    --help|-h)  usage ;;
+    --once)         run_once ;;
+    --print)        run_print ;;
+    --selftest)     run_selftest ;;
+    --update)       update_agent "${2:-}"; rc=$?; [ "$rc" = "10" ] && rc=0; exit "$rc" ;;
+    --check-update) check_update; rc=$?; [ "$rc" = "10" ] && rc=0; exit "$rc" ;;
+    --version|-v)   printf '%s %s\n' "$SCRIPT_NAME" "$SCRIPT_VERSION" ;;
+    --uninstall)    uninstall_agent "${2:-}" ;;
+    --loop|"")      run_loop ;;
+    --help|-h)      usage ;;
     *) error "Opsi tidak dikenal: $1"; usage; exit 2 ;;
   esac
 }
