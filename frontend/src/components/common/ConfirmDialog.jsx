@@ -1,25 +1,27 @@
 import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 export default function ConfirmDialog({
   open,
   title,
   description,
-  confirmLabel = 'Konfirmasi',
-  cancelLabel = 'Batal',
+  confirmLabel,
+  cancelLabel,
   destructive = false,
   loading = false,
   onConfirm,
   onClose,
 }) {
+  const { t } = useLanguage();
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>{title}</DialogTitle>
+      <DialogTitle>{t(title)}</DialogTitle>
       <DialogContent>
-        <DialogContentText>{description}</DialogContentText>
+        <DialogContentText>{t(description)}</DialogContentText>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5 }}>
         <Button onClick={onClose} color="inherit">
-          {cancelLabel}
+          {t(cancelLabel || 'Batal')}
         </Button>
         <Button
           onClick={onConfirm}
@@ -27,7 +29,7 @@ export default function ConfirmDialog({
           variant="contained"
           disabled={loading}
         >
-          {confirmLabel}
+          {t(confirmLabel || 'Konfirmasi')}
         </Button>
       </DialogActions>
     </Dialog>

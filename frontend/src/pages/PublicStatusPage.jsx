@@ -5,6 +5,7 @@ import ErrorRoundedIcon from '@mui/icons-material/ErrorRounded';
 import WarningRoundedIcon from '@mui/icons-material/WarningRounded';
 import { useParams } from 'react-router-dom';
 import axios from 'axios';
+import { useLanguage } from '../context/LanguageContext.jsx';
 
 const POLL_INTERVAL_MS = 30 * 1000;
 const DAYS_TO_SHOW = 45;
@@ -26,6 +27,7 @@ function lastNDays(n) {
 }
 
 function DailyUptimeBar({ dailyUptime }) {
+  const { t } = useLanguage();
   const days = lastNDays(DAYS_TO_SHOW);
   return (
     <Box sx={{ display: 'flex', gap: '2px' }}>
@@ -33,7 +35,11 @@ function DailyUptimeBar({ dailyUptime }) {
         const value = dailyUptime[day];
         const color = value == null ? 'action.disabledBackground' : value >= 99.5 ? 'status.up' : 'status.down';
         return (
-          <Tooltip key={day} title={`${day} — ${value != null ? `${value}% uptime` : 'Tidak ada data'}`} arrow>
+          <Tooltip
+            key={day}
+            title={`${day} — ${value != null ? `${value}% uptime` : t('Tidak ada data')}`}
+            arrow
+          >
             <Box sx={{ flex: 1, height: 28, borderRadius: '2px', bgcolor: color, minWidth: 3 }} />
           </Tooltip>
         );
@@ -44,6 +50,7 @@ function DailyUptimeBar({ dailyUptime }) {
 
 export default function PublicStatusPage() {
   const { slug } = useParams();
+  const { t, locale } = useLanguage();
   const [data, setData] = useState(null);
   const [notFound, setNotFound] = useState(false);
 
@@ -79,9 +86,11 @@ export default function PublicStatusPage() {
       <Box sx={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', p: 3 }}>
         <Box>
           <Typography variant="h4" sx={{ mb: 1 }}>
-            Halaman tidak ditemukan
+            {t('Halaman tidak ditemukan')}
           </Typography>
-          <Typography color="text.secondary">Halaman status ini tidak ada atau belum dipublikasikan.</Typography>
+          <Typography color="text.secondary">
+            {t('Halaman status ini tidak ada atau belum dipublikasikan.')}
+          </Typography>
         </Box>
       </Box>
     );
@@ -90,7 +99,7 @@ export default function PublicStatusPage() {
   if (!data) {
     return (
       <Box sx={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Typography color="text.secondary">Memuat…</Typography>
+        <Typography color="text.secondary">{t('Memuat…')}</Typography>
       </Box>
     );
   }
@@ -112,14 +121,14 @@ export default function PublicStatusPage() {
         <Paper variant="outlined" sx={{ p: 3, mb: 4, display: 'flex', alignItems: 'center', gap: 1.5 }}>
           <banner.Icon sx={{ color: banner.color, fontSize: 28 }} />
           <Typography variant="h5" sx={{ color: banner.color }}>
-            {banner.label}
+            {t(banner.label)}
           </Typography>
         </Paper>
 
         <Paper variant="outlined" sx={{ mb: 4 }}>
           {data.services.length === 0 ? (
             <Box sx={{ p: 4, textAlign: 'center' }}>
-              <Typography color="text.secondary">Belum ada layanan yang ditampilkan.</Typography>
+              <Typography color="text.secondary">{t('Belum ada layanan yang ditampilkan.')}</Typography>
             </Box>
           ) : (
             data.services.map((service) => (
@@ -134,12 +143,16 @@ export default function PublicStatusPage() {
                   <Typography
                     variant="body2"
                     sx={{
-                      fontFamily: (t) => t.typography.fontFamilyMono,
+                      fontFamily: (theme) => theme.typography.fontFamilyMono,
                       fontWeight: 700,
                       color: service.status === 'up' ? 'status.up' : service.status === 'down' ? 'status.down' : 'text.secondary',
                     }}
                   >
-                    {service.status === 'up' ? 'Normal' : service.status === 'down' ? 'Gangguan' : 'Memeriksa'}
+                    {service.status === 'up'
+                      ? t('Normal')
+                      : service.status === 'down'
+                      ? t('Gangguan')
+                      : t('Memeriksa')}
                   </Typography>
                 </Stack>
                 <DailyUptimeBar dailyUptime={service.dailyUptime} />
@@ -151,17 +164,17 @@ export default function PublicStatusPage() {
         {data.incidents.length > 0 && (
           <Paper variant="outlined" sx={{ p: 3 }}>
             <Typography variant="h6" sx={{ mb: 2 }}>
-              Insiden Terbaru
+              {t('Insiden Terbaru')}
             </Typography>
             <Stack spacing={2}>
               {data.incidents.map((incident, i) => (
                 <Box key={i}>
                   <Typography variant="body2" fontWeight={600}>
-                    {incident.status === 'ongoing' ? 'Gangguan sedang berlangsung' : 'Gangguan telah teratasi'}
+                    {incident.status === 'ongoing' ? t('Gangguan sedang berlangsung') : t('Gangguan telah teratasi')}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
-                    {new Date(incident.startedAt).toLocaleString('id-ID')}
-                    {incident.resolvedAt && ` — ${new Date(incident.resolvedAt).toLocaleString('id-ID')}`}
+                    {new Date(incident.startedAt).toLocaleString(locale)}
+                    {incident.resolvedAt && ` — ${new Date(incident.resolvedAt).toLocaleString(locale)}`}
                   </Typography>
                 </Box>
               ))}
@@ -170,7 +183,7 @@ export default function PublicStatusPage() {
         )}
 
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'center', mt: 4 }}>
-          Diperbarui {new Date(data.updatedAt).toLocaleTimeString('id-ID')}
+          {t('Diperbarui {time}', { time: new Date(data.updatedAt).toLocaleTimeString(locale) })}
         </Typography>
       </Box>
     </Box>

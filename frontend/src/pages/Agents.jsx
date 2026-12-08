@@ -49,6 +49,7 @@ import { useSocketEvent } from '../hooks/useSocket';
 import { StatusDot, StatusBadge } from '../components/monitors/StatusPieces';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import ListPagination, { DEFAULT_PAGE_SIZE } from '../components/common/ListPagination';
+import { useLanguage } from '../context/LanguageContext.jsx';
 
 const REFRESH_INTERVAL_MS = 60 * 1000;
 
@@ -80,16 +81,16 @@ function agentStatus(agent) {
   return agent.currentStatus === 'online' ? 'up' : 'down';
 }
 
-function lastSeenLabel(agent) {
-  if (!agent.lastSeenAt) return 'Belum pernah';
+function lastSeenLabel(agent, t) {
+  if (!agent.lastSeenAt) return t('Belum pernah');
   const diff = Date.now() - new Date(agent.lastSeenAt).getTime();
   const seconds = Math.max(0, Math.floor(diff / 1000));
-  if (seconds < 60) return `${seconds} detik lalu`;
+  if (seconds < 60) return t('{n} detik lalu', { n: seconds });
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} menit lalu`;
+  if (minutes < 60) return t('{n} menit lalu', { n: minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} jam lalu`;
-  return `${Math.floor(hours / 24)} hari lalu`;
+  if (hours < 24) return t('{n} jam lalu', { n: hours });
+  return t('{n} hari lalu', { n: Math.floor(hours / 24) });
 }
 
 function targetLabel(agent) {
@@ -131,6 +132,7 @@ async function copyText(text) {
 
 function AgentRow({ agent, onEdit, onDelete, onToggle, onRegenerateToken }) {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [anchorEl, setAnchorEl] = useState(null);
   const openMenu = (event) => {
     event.stopPropagation();
@@ -153,7 +155,7 @@ function AgentRow({ agent, onEdit, onDelete, onToggle, onRegenerateToken }) {
         px: 2,
         py: 1.5,
         cursor: 'pointer',
-        borderBottom: (t) => `1px solid ${t.palette.surface.line}`,
+        borderBottom: (theme) => `1px solid ${theme.palette.surface.line}`,
         '&:last-of-type': { borderBottom: 'none' },
         '&:hover': { bgcolor: 'action.hover' },
       }}
@@ -178,7 +180,7 @@ function AgentRow({ agent, onEdit, onDelete, onToggle, onRegenerateToken }) {
         <Typography
           variant="caption"
           noWrap
-          sx={{ fontFamily: (t) => t.typography.fontFamilyMono, color: 'text.secondary' }}
+          sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, color: 'text.secondary' }}
         >
           {targetLabel(agent)}
           {agent.distro ? ` · ${agent.distro}` : ''}
@@ -193,16 +195,16 @@ function AgentRow({ agent, onEdit, onDelete, onToggle, onRegenerateToken }) {
       </Box>
       <Box sx={{ width: 140, display: { xs: 'none', md: 'block' } }}>
         <Typography variant="caption" color="text.secondary" display="block">
-          Terakhir terlihat
+          {t('Terakhir terlihat')}
         </Typography>
-        <Typography variant="body2" sx={{ fontFamily: (t) => t.typography.fontFamilyMono }}>
-          {lastSeenLabel(agent)}
+        <Typography variant="body2" sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono }}>
+          {lastSeenLabel(agent, t)}
         </Typography>
       </Box>
       <Box sx={{ width: 96, display: { xs: 'none', sm: 'block' } }}>
         <StatusBadge status={status} isActive={agent.isActive} />
       </Box>
-      <IconButton size="small" aria-label={`Menu tindakan ${agent.name}`} onClick={openMenu}>
+      <IconButton size="small" aria-label={t('Menu tindakan {name}', { name: agent.name })} onClick={openMenu}>
         <MoreVertRoundedIcon fontSize="small" />
       </IconButton>
       <Menu anchorEl={anchorEl} open={!!anchorEl} onClose={closeMenu} onClick={(event) => event.stopPropagation()}>
@@ -220,7 +222,7 @@ function AgentRow({ agent, onEdit, onDelete, onToggle, onRegenerateToken }) {
               <PlayArrowRoundedIcon fontSize="small" />
             )}
           </ListItemIcon>
-          <ListItemText>{agent.isActive ? 'Nonaktifkan' : 'Aktifkan'}</ListItemText>
+          <ListItemText>{agent.isActive ? t('Nonaktifkan') : t('Aktifkan')}</ListItemText>
         </MenuItem>
         <MenuItem
           onClick={(event) => {
@@ -232,7 +234,7 @@ function AgentRow({ agent, onEdit, onDelete, onToggle, onRegenerateToken }) {
           <ListItemIcon>
             <EditRoundedIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText>Ubah</ListItemText>
+          <ListItemText>{t('Ubah')}</ListItemText>
         </MenuItem>
         <MenuItem
           onClick={(event) => {
@@ -244,7 +246,7 @@ function AgentRow({ agent, onEdit, onDelete, onToggle, onRegenerateToken }) {
           <ListItemIcon>
             <VpnKeyRoundedIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText>Token Baru</ListItemText>
+          <ListItemText>{t('Token Baru')}</ListItemText>
         </MenuItem>
         <MenuItem
           onClick={(event) => {
@@ -257,7 +259,7 @@ function AgentRow({ agent, onEdit, onDelete, onToggle, onRegenerateToken }) {
           <ListItemIcon>
             <DeleteRoundedIcon fontSize="small" color="error" />
           </ListItemIcon>
-          <ListItemText>Hapus</ListItemText>
+          <ListItemText>{t('Hapus')}</ListItemText>
         </MenuItem>
       </Menu>
     </Box>
@@ -265,6 +267,7 @@ function AgentRow({ agent, onEdit, onDelete, onToggle, onRegenerateToken }) {
 }
 
 export function AgentFormDialog({ open, initialAgent, onClose, onSubmit }) {
+  const { t } = useLanguage();
   const [form, setForm] = useState(emptyForm);
   const [tagInput, setTagInput] = useState('');
   const [channels, setChannels] = useState([]);
@@ -343,7 +346,7 @@ export function AgentFormDialog({ open, initialAgent, onClose, onSubmit }) {
         notificationChannels: form.notificationChannels,
       });
     } catch (err) {
-      setError(err.response?.data?.message || 'Gagal menyimpan agent.');
+      setError(err.response?.data?.message || t('Gagal menyimpan agent.'));
     } finally {
       setSaving(false);
     }
@@ -351,12 +354,12 @@ export function AgentFormDialog({ open, initialAgent, onClose, onSubmit }) {
 
   return (
     <Dialog open={open} onClose={saving ? undefined : onClose} maxWidth="md" fullWidth fullScreen={fullScreen}>
-      <DialogTitle>{isEdit ? 'Ubah Agent' : 'Tambah Agent'}</DialogTitle>
+      <DialogTitle>{isEdit ? t('Ubah Agent') : t('Tambah Agent')}</DialogTitle>
       <DialogContent dividers sx={{ px: { xs: 2, sm: 3 }, py: 2.5 }}>
         <Stack spacing={2.5}>
           {error && <Alert severity="error">{error}</Alert>}
           <TextField
-            label="Nama"
+            label={t('Nama')}
             value={form.name}
             onChange={set('name')}
             autoFocus
@@ -364,7 +367,7 @@ export function AgentFormDialog({ open, initialAgent, onClose, onSubmit }) {
             required
           />
           <TextField
-            label="Deskripsi"
+            label={t('Deskripsi')}
             value={form.description}
             onChange={set('description')}
             fullWidth
@@ -373,20 +376,20 @@ export function AgentFormDialog({ open, initialAgent, onClose, onSubmit }) {
           />
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField
-              label="Hostname"
+              label={t('Hostname')}
               value={form.hostname}
               onChange={set('hostname')}
               fullWidth
             />
             <TextField
-              label="Distro"
+              label={t('Distro')}
               value={form.distro}
               onChange={set('distro')}
               fullWidth
             />
           </Stack>
           <TextField
-            label="Alamat IP"
+            label={t('Alamat IP')}
             value={form.ipAddress}
             onChange={set('ipAddress')}
             fullWidth
@@ -414,9 +417,9 @@ export function AgentFormDialog({ open, initialAgent, onClose, onSubmit }) {
             renderInput={(params) => (
               <TextField
                 {...params}
-                label="Tag (opsional)"
-                placeholder={form.tags.length ? '' : 'Contoh: server, production'}
-                helperText="Tekan Enter atau koma untuk menambahkan tag."
+                label={t('Tag (opsional)')}
+                placeholder={form.tags.length ? '' : t('Contoh: server, production')}
+                helperText={t('Tekan Enter atau koma untuk menambahkan tag.')}
                 inputProps={{
                   ...params.inputProps,
                   onKeyDown: (event) => {
@@ -433,20 +436,20 @@ export function AgentFormDialog({ open, initialAgent, onClose, onSubmit }) {
           <Divider />
           <TextField
             select
-            label="Interval"
+            label={t('Interval')}
             value={form.interval}
             onChange={set('interval')}
             fullWidth
           >
             {INTERVAL_OPTIONS.map((opt) => (
               <MenuItem key={opt.value} value={opt.value}>
-                {opt.label}
+                {t(opt.label)}
               </MenuItem>
             ))}
           </TextField>
           <FormControlLabel
             control={<Switch checked={form.isActive} onChange={set('isActive')} />}
-            label="Aktif"
+            label={t('Aktif')}
           />
           <Autocomplete
             multiple
@@ -460,14 +463,14 @@ export function AgentFormDialog({ open, initialAgent, onClose, onSubmit }) {
               }))
             }
             renderInput={(params) => (
-              <TextField {...params} label="Kanal Notifikasi" placeholder="Pilih kanal" />
+              <TextField {...params} label={t('Kanal Notifikasi')} placeholder={t('Pilih kanal')} />
             )}
           />
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: 2, flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'stretch', sm: 'center' }, gap: 1 }}>
         <Button onClick={onClose} color="inherit" disabled={saving}>
-          Batal
+          {t('Batal')}
         </Button>
         <Button
           onClick={handleSubmit}
@@ -475,7 +478,7 @@ export function AgentFormDialog({ open, initialAgent, onClose, onSubmit }) {
           disabled={saving || !form.name.trim()}
           fullWidth={fullScreen}
         >
-          {isEdit ? 'Simpan Perubahan' : 'Tambah Agent'}
+          {isEdit ? t('Simpan Perubahan') : t('Tambah Agent')}
         </Button>
       </DialogActions>
     </Dialog>
@@ -484,31 +487,31 @@ export function AgentFormDialog({ open, initialAgent, onClose, onSubmit }) {
 
 export function TokenDialog({ open, token, onClose }) {
   const { enqueueSnackbar } = useSnackbar();
+  const { t } = useLanguage();
   const copy = async () => {
     const ok = await copyText(token || '');
     enqueueSnackbar(
-      ok ? 'Token disalin ke clipboard.' : 'Gagal menyalin token. Salin secara manual.',
+      ok ? t('Token disalin ke clipboard.') : t('Gagal menyalin token. Salin secara manual.'),
       { variant: ok ? 'success' : 'error' }
     );
   };
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Token Agent</DialogTitle>
+      <DialogTitle>{t('Token Agent')}</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
           <Alert severity="warning">
-            Simpan token ini sekarang. Token hanya ditampilkan sekali dan tidak dapat dilihat
-            lagi.
+            {t('Simpan token ini sekarang. Token hanya ditampilkan sekali dan tidak dapat dilihat lagi.')}
           </Alert>
           <TextField
             value={token || ''}
             fullWidth
             InputProps={{
               readOnly: true,
-              sx: { fontFamily: (t) => t.typography.fontFamilyMono },
+              sx: { fontFamily: (theme) => theme.typography.fontFamilyMono },
               endAdornment: (
                 <InputAdornment position="end">
-                  <Tooltip title="Salin">
+                  <Tooltip title={t('Salin')}>
                     <IconButton onClick={copy} edge="end">
                       <ContentCopyRoundedIcon fontSize="small" />
                     </IconButton>
@@ -521,7 +524,7 @@ export function TokenDialog({ open, token, onClose }) {
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 2 }}>
         <Button onClick={onClose} variant="contained">
-          Selesai
+          {t('Tutup')}
         </Button>
       </DialogActions>
     </Dialog>
@@ -597,9 +600,10 @@ sudo sh -c 'nohup /usr/local/bin/uptime-agent.sh >/var/log/uptime-agent.log 2>&1
 
 function CodeBlock({ code }) {
   const { enqueueSnackbar } = useSnackbar();
+  const { t } = useLanguage();
   const copy = async () => {
     const ok = await copyText(code);
-    enqueueSnackbar(ok ? 'Perintah disalin.' : 'Gagal menyalin perintah.', {
+    enqueueSnackbar(ok ? t('Perintah disalin.') : t('Gagal menyalin perintah.'), {
       variant: ok ? 'success' : 'error',
     });
   };
@@ -613,7 +617,7 @@ function CodeBlock({ code }) {
           pr: 6,
           borderRadius: 2,
           bgcolor: 'action.hover',
-          fontFamily: (t) => t.typography.fontFamilyMono,
+          fontFamily: (theme) => theme.typography.fontFamilyMono,
           fontSize: '0.78rem',
           whiteSpace: 'pre-wrap',
           wordBreak: 'break-all',
@@ -622,7 +626,7 @@ function CodeBlock({ code }) {
       >
         {code}
       </Box>
-      <Tooltip title="Salin">
+      <Tooltip title={t('Salin')}>
         <IconButton size="small" onClick={copy} sx={{ position: 'absolute', top: 8, right: 8 }}>
           <ContentCopyRoundedIcon fontSize="small" />
         </IconButton>
@@ -632,28 +636,29 @@ function CodeBlock({ code }) {
 }
 
 export function AgentInstallGuide() {
+  const { t } = useLanguage();
   return (
     <Accordion disableGutters variant="outlined" sx={{ mb: 3, borderRadius: 2, '&:before': { display: 'none' } }}>
       <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />}>
         <Stack direction="row" spacing={1.25} alignItems="center">
           <TerminalRoundedIcon fontSize="small" color="primary" />
-          <Typography fontWeight={600}>Panduan Instalasi Agent</Typography>
+          <Typography fontWeight={600}>{t('Panduan Instalasi Agent')}</Typography>
         </Stack>
       </AccordionSummary>
       <AccordionDetails>
         <Stack spacing={3}>
           <Box>
             <Typography variant="subtitle2" sx={{ mb: 1 }}>
-              Langkah-langkah
+              {t('Langkah-langkah')}
             </Typography>
             <Stack component="ol" spacing={1.25} sx={{ pl: 2.5, m: 0 }}>
               {INSTALL_STEPS.map((step) => (
                 <Box component="li" key={step.title}>
                   <Typography variant="body2" fontWeight={600}>
-                    {step.title}
+                    {t(step.title)}
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
-                    {step.body}
+                    {t(step.body)}
                   </Typography>
                 </Box>
               ))}
@@ -662,7 +667,7 @@ export function AgentInstallGuide() {
 
           <Box>
             <Typography variant="subtitle2" sx={{ mb: 1 }}>
-              Unduh file agent
+              {t('Unduh file agent')}
             </Typography>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} useFlexGap flexWrap="wrap">
               {AGENT_FILES.map((f) => (
@@ -678,10 +683,10 @@ export function AgentInstallGuide() {
                 >
                   <Box>
                     <Typography variant="body2" fontWeight={600} component="span" display="block">
-                      {f.label}
+                      {t(f.label)}
                     </Typography>
                     <Typography variant="caption" color="text.secondary" component="span" display="block">
-                      {f.file} — {f.desc}
+                      {f.file} — {t(f.desc)}
                     </Typography>
                   </Box>
                 </Button>
@@ -691,22 +696,22 @@ export function AgentInstallGuide() {
 
           <Box>
             <Typography variant="subtitle2" sx={{ mb: 1 }}>
-              Instalasi dengan systemd (Debian, Ubuntu, RHEL, Fedora, Arch, openSUSE, dll.)
+              {t('Instalasi dengan systemd (Debian, Ubuntu, RHEL, Fedora, Arch, openSUSE, dll.)')}
             </Typography>
             <CodeBlock code={SYSTEMD_INSTALL} />
           </Box>
 
           <Box>
             <Typography variant="subtitle2" sx={{ mb: 1 }}>
-              Instalasi tanpa systemd (Alpine, Gentoo, Devuan — OpenRC)
+              {t('Instalasi tanpa systemd (Alpine, Gentoo, Devuan — OpenRC)')}
             </Typography>
             <CodeBlock code={OPENRC_INSTALL} />
           </Box>
 
           <Alert severity="info">
-            Jalankan <code>uptime-agent.sh --selftest</code> untuk memastikan metrik dan daftar service
-            gagal terbaca sebelum agent dijalankan sebagai service. Agent wajib memiliki akses baca ke
-            <code> /proc</code> dan perintah <code>curl</code>.
+            {t('Jalankan')} <code>uptime-agent.sh --selftest</code>{' '}
+            {t('untuk memastikan metrik dan daftar service gagal terbaca sebelum agent dijalankan sebagai service. Agent wajib memiliki akses baca ke')}
+            <code> /proc</code> {t('dan perintah')} <code>curl</code>.
           </Alert>
         </Stack>
       </AccordionDetails>
@@ -716,6 +721,7 @@ export function AgentInstallGuide() {
 
 export default function Agents() {
   const { enqueueSnackbar } = useSnackbar();
+  const { t } = useLanguage();
   const [agents, setAgents] = useState(null);
   const [search, setSearch] = useState('');
   const [formOpen, setFormOpen] = useState(false);
@@ -732,10 +738,10 @@ export default function Agents() {
       const res = await api.get('/agents');
       setAgents(res.data.agents || []);
     } catch {
-      if (!silent) enqueueSnackbar('Gagal memuat daftar agent.', { variant: 'error' });
+      if (!silent) enqueueSnackbar(t('Gagal memuat daftar agent.'), { variant: 'error' });
       setAgents((prev) => prev ?? []);
     }
-  }, [enqueueSnackbar]);
+  }, [enqueueSnackbar, t]);
 
   useEffect(() => {
     loadAgents();
@@ -814,7 +820,7 @@ export default function Agents() {
       const res = await api.put(`/agents/${editingAgent._id}`, normalized);
       const updated = res.data.agent;
       setAgents((prev) => prev.map((a) => (a._id === updated._id ? updated : a)));
-      enqueueSnackbar('Agent diperbarui.', { variant: 'success' });
+      enqueueSnackbar(t('Agent diperbarui.'), { variant: 'success' });
     } else {
       const res = await api.post('/agents', normalized);
       const created = res.data.agent;
@@ -824,7 +830,7 @@ export default function Agents() {
       // Agent baru ditempatkan di awal daftar; pastikan halaman aktif adalah
       // halaman pertama supaya baris tersebut terlihat setelah dialog ditutup.
       setPage(1);
-      enqueueSnackbar('Agent ditambahkan.', { variant: 'success' });
+      enqueueSnackbar(t('Agent ditambahkan.'), { variant: 'success' });
     }
     setFormOpen(false);
     setEditingAgent(null);
@@ -836,7 +842,7 @@ export default function Agents() {
       const updated = res.data.agent;
       setAgents((prev) => prev.map((a) => (a._id === updated._id ? updated : a)));
     } catch {
-      enqueueSnackbar('Gagal mengubah status agent.', { variant: 'error' });
+      enqueueSnackbar(t('Gagal mengubah status agent.'), { variant: 'error' });
     }
   };
 
@@ -845,9 +851,9 @@ export default function Agents() {
     try {
       await api.delete(`/agents/${deleteTarget._id}`);
       setAgents((prev) => prev.filter((a) => a._id !== deleteTarget._id));
-      enqueueSnackbar('Agent dihapus.', { variant: 'success' });
+      enqueueSnackbar(t('Agent dihapus.'), { variant: 'success' });
     } catch {
-      enqueueSnackbar('Gagal menghapus agent.', { variant: 'error' });
+      enqueueSnackbar(t('Gagal menghapus agent.'), { variant: 'error' });
     } finally {
       setDeleteTarget(null);
     }
@@ -859,7 +865,7 @@ export default function Agents() {
       setIssuedToken(res.data.token);
       setTokenOpen(true);
     } catch {
-      enqueueSnackbar('Gagal membuat token baru.', { variant: 'error' });
+      enqueueSnackbar(t('Gagal membuat token baru.'), { variant: 'error' });
     }
   };
 
@@ -873,9 +879,9 @@ export default function Agents() {
         sx={{ mb: 3 }}
       >
         <Box>
-          <Typography variant="h3">Agent</Typography>
+          <Typography variant="h3">{t('Agent')}</Typography>
           <Typography variant="body2" color="text.secondary">
-            Pantau server Linux melalui agent yang terpasang di setiap host.
+            {t('Pantau server Linux melalui agent yang terpasang di setiap host.')}
           </Typography>
         </Box>
         <Button
@@ -886,37 +892,37 @@ export default function Agents() {
             setFormOpen(true);
           }}
         >
-          Tambah Agent
+          {t('Tambah Agent')}
         </Button>
       </Stack>
 
       <Stack direction="row" spacing={3} sx={{ mb: 2 }}>
         <Box>
           <Typography variant="caption" color="text.secondary">
-            Total
+            {t('Total')}
           </Typography>
-          <Typography variant="h6" sx={{ fontFamily: (t) => t.typography.fontFamilyMono }}>
+          <Typography variant="h6" sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono }}>
             {summary.total}
           </Typography>
         </Box>
         <Box>
           <Typography variant="caption" color="text.secondary">
-            Online
+            {t('Online')}
           </Typography>
           <Typography
             variant="h6"
-            sx={{ fontFamily: (t) => t.typography.fontFamilyMono, color: 'status.up' }}
+            sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, color: 'status.up' }}
           >
             {summary.online}
           </Typography>
         </Box>
         <Box>
           <Typography variant="caption" color="text.secondary">
-            Terputus
+            {t('Terputus')}
           </Typography>
           <Typography
             variant="h6"
-            sx={{ fontFamily: (t) => t.typography.fontFamilyMono, color: 'status.down' }}
+            sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, color: 'status.down' }}
           >
             {summary.offline}
           </Typography>
@@ -928,7 +934,7 @@ export default function Agents() {
       <TextField
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        placeholder="Cari agent..."
+        placeholder={t('Cari agent...')}
         size="small"
         fullWidth
         sx={{ mb: 2 }}
@@ -951,8 +957,8 @@ export default function Agents() {
             <DnsRoundedIcon sx={{ fontSize: 40, color: 'text.disabled', mb: 1 }} />
             <Typography color="text.secondary">
               {agents.length === 0
-                ? 'Belum ada agent. Tambahkan agent untuk mulai memantau server.'
-                : 'Tidak ada agent yang cocok dengan pencarian.'}
+                ? t('Belum ada agent. Tambahkan agent untuk mulai memantau server.')
+                : t('Tidak ada agent yang cocok dengan pencarian.')}
             </Typography>
           </Box>
         ) : (
@@ -997,9 +1003,11 @@ export default function Agents() {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title="Hapus Agent"
-        description={`Hapus agent "${deleteTarget?.name || ''}"? Semua metrik, insiden, dan log terkait akan dihapus.`}
-        confirmLabel="Hapus"
+        title={t('Hapus Agent')}
+        description={t('Hapus agent "{name}"? Semua metrik, insiden, dan log terkait akan dihapus.', {
+          name: deleteTarget?.name || '',
+        })}
+        confirmLabel={t('Hapus')}
         destructive
         onConfirm={handleDelete}
         onClose={() => setDeleteTarget(null)}

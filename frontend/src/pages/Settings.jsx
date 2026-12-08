@@ -32,6 +32,7 @@ import { useSnackbar } from 'notistack';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import ConfirmDialog from '../components/common/ConfirmDialog';
+import { useLanguage } from '../context/LanguageContext.jsx';
 
 // Role hanya mengubah apa yang tampil di UI — backend tetap menegakkan
 // aturannya lewat middleware requireSuperAdmin.
@@ -42,6 +43,7 @@ const ROLE_META = {
 
 export default function Settings() {
   const { isSuperAdmin } = useAuth();
+  const { t } = useLanguage();
   const [tab, setTab] = useState(0);
 
   // Tab "Pengguna" hanya relevan untuk superadmin; menyembunyikannya lebih
@@ -53,7 +55,7 @@ export default function Settings() {
   return (
     <Box>
       <Typography variant="h3" sx={{ mb: 3 }}>
-        Pengaturan
+        {t('Pengaturan')}
       </Typography>
       <Tabs
         value={Math.min(tab, tabs.length - 1)}
@@ -64,7 +66,7 @@ export default function Settings() {
         sx={{ mb: 3, borderBottom: '1px solid', borderColor: 'divider' }}
       >
         {tabs.map((label) => (
-          <Tab key={label} label={label} />
+          <Tab key={label} label={t(label)} />
         ))}
       </Tabs>
       {tab === 0 && <NotificationsTab />}
@@ -97,18 +99,19 @@ const CHANNEL_TYPE_META = {
   email: { label: 'Email (SMTP)', color: 'success' },
 };
 
-function channelSummary(c) {
+function channelSummary(c, t) {
   if (c.type === 'email') {
     const recipients = Array.isArray(c.emailTo) ? c.emailTo : [];
     const host = c.smtpHost ? `${c.smtpHost}${c.smtpPort ? `:${c.smtpPort}` : ''}` : '-';
-    return `${host} → ${recipients.length ? recipients.join(', ') : 'belum ada penerima'}`;
+    return `${host} → ${recipients.length ? recipients.join(', ') : t('belum ada penerima')}`;
   }
   if (c.type === 'telegram') return `Chat ID: ${c.telegramChatId || '-'}`;
-  return 'Webhook terhubung';
+  return t('Webhook terhubung');
 }
 
 function NotificationsTab() {
   const { enqueueSnackbar } = useSnackbar();
+  const { t } = useLanguage();
   const [channels, setChannels] = useState(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
@@ -121,7 +124,7 @@ function NotificationsTab() {
   const load = () => api.get('/notification-channels').then((r) => setChannels(r.data.channels));
 
   useEffect(() => {
-    load().catch(() => enqueueSnackbar('Gagal memuat channel notifikasi.', { variant: 'error' }));
+    load().catch(() => enqueueSnackbar(t('Gagal memuat channel notifikasi.'), { variant: 'error' }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -202,17 +205,17 @@ function NotificationsTab() {
       if (editTarget) {
         const { data } = await api.put(`/notification-channels/${editTarget._id}`, buildPayload());
         setChannels((prev) => prev.map((c) => (c._id === data.channel._id ? data.channel : c)));
-        enqueueSnackbar('Channel notifikasi diperbarui.', { variant: 'success' });
+        enqueueSnackbar(t('Channel notifikasi diperbarui.'), { variant: 'success' });
       } else {
         const { data } = await api.post('/notification-channels', buildPayload());
         setChannels((prev) => [data.channel, ...(prev || [])]);
-        enqueueSnackbar('Channel notifikasi ditambahkan.', { variant: 'success' });
+        enqueueSnackbar(t('Channel notifikasi ditambahkan.'), { variant: 'success' });
       }
       setDialogOpen(false);
       setForm(emptyChannel);
       setEditTarget(null);
     } catch (err) {
-      setError(err.response?.data?.message || 'Gagal menyimpan channel.');
+      setError(err.response?.data?.message || t('Gagal menyimpan channel.'));
     } finally {
       setSaving(false);
     }
@@ -222,9 +225,11 @@ function NotificationsTab() {
     setTestingId(channel._id);
     try {
       await api.post(`/notification-channels/${channel._id}/test`);
-      enqueueSnackbar(`Notifikasi uji coba terkirim ke "${channel.name}".`, { variant: 'success' });
+      enqueueSnackbar(t('Notifikasi uji coba terkirim ke "{name}".', { name: channel.name }), {
+        variant: 'success',
+      });
     } catch (err) {
-      enqueueSnackbar(err.response?.data?.message || 'Gagal mengirim notifikasi uji coba.', { variant: 'error' });
+      enqueueSnackbar(err.response?.data?.message || t('Gagal mengirim notifikasi uji coba.'), { variant: 'error' });
     } finally {
       setTestingId(null);
     }
@@ -234,7 +239,7 @@ function NotificationsTab() {
     try {
       await api.delete(`/notification-channels/${deleteTarget._id}`);
       setChannels((prev) => prev.filter((c) => c._id !== deleteTarget._id));
-      enqueueSnackbar('Channel dihapus.', { variant: 'success' });
+      enqueueSnackbar(t('Channel dihapus.'), { variant: 'success' });
     } finally {
       setDeleteTarget(null);
     }
@@ -250,8 +255,7 @@ function NotificationsTab() {
         sx={{ mb: 2 }}
       >
         <Typography variant="body2" color="text.secondary" sx={{ maxWidth: { xs: '100%', sm: 520 } }}>
-          Hubungkan Discord, Slack, Telegram, atau server SMTP email agar mendapat notifikasi saat ada layanan down
-          atau sertifikat SSL akan kedaluwarsa.
+          {t('Hubungkan Discord, Slack, Telegram, atau server SMTP email agar mendapat notifikasi saat ada layanan down atau sertifikat SSL akan kedaluwarsa.')}
         </Typography>
         <Button
           variant="contained"
@@ -260,18 +264,18 @@ function NotificationsTab() {
           onClick={openCreate}
           sx={{ flexShrink: 0, width: { xs: '100%', sm: 'auto' }, whiteSpace: 'nowrap' }}
         >
-          Tambah Channel
+          {t('Tambah Channel')}
         </Button>
       </Stack>
 
       <Paper variant="outlined">
         {!channels ? (
           <Box sx={{ p: 6, textAlign: 'center' }}>
-            <Typography color="text.secondary">Memuat…</Typography>
+            <Typography color="text.secondary">{t('Memuat…')}</Typography>
           </Box>
         ) : channels.length === 0 ? (
           <Box sx={{ p: 6, textAlign: 'center' }}>
-            <Typography color="text.secondary">Belum ada channel notifikasi.</Typography>
+            <Typography color="text.secondary">{t('Belum ada channel notifikasi.')}</Typography>
           </Box>
         ) : (
           channels.map((c) => {
@@ -281,21 +285,21 @@ function NotificationsTab() {
                 key={c._id}
                 sx={{ display: 'flex', alignItems: 'center', gap: 2, px: 2.5, py: 1.75, borderBottom: '1px solid', borderColor: 'divider', '&:last-of-type': { borderBottom: 'none' } }}
               >
-                <Chip size="small" label={meta.label} color={meta.color} />
+                <Chip size="small" label={t(meta.label)} color={meta.color} />
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography fontWeight={600} noWrap>
                     {c.name}
                   </Typography>
                   <Typography variant="caption" color="text.secondary" noWrap component="div">
-                    {channelSummary(c)}
+                    {channelSummary(c, t)}
                   </Typography>
                 </Box>
-                <Tooltip title="Edit channel">
+                <Tooltip title={t('Edit channel')}>
                   <IconButton size="small" onClick={() => openEdit(c)}>
                     <EditRoundedIcon fontSize="small" />
                   </IconButton>
                 </Tooltip>
-                <Tooltip title="Kirim notifikasi uji coba">
+                <Tooltip title={t('Kirim notifikasi uji coba')}>
                   <span>
                     <IconButton size="small" onClick={() => handleTest(c)} disabled={testingId === c._id}>
                       <ScienceRoundedIcon fontSize="small" />
@@ -312,27 +316,27 @@ function NotificationsTab() {
       </Paper>
 
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{editTarget ? 'Edit Channel Notifikasi' : 'Tambah Channel Notifikasi'}</DialogTitle>
+        <DialogTitle>{editTarget ? t('Edit Channel Notifikasi') : t('Tambah Channel Notifikasi')}</DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2.5}>
             {error && <Alert severity="error">{error}</Alert>}
             <TextField
               select
-              label="Tipe"
+              label={t('Tipe')}
               value={form.type}
               onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
               fullWidth
               disabled={!!editTarget}
-              helperText={editTarget ? 'Tipe channel tidak dapat diubah setelah dibuat.' : undefined}
+              helperText={editTarget ? t('Tipe channel tidak dapat diubah setelah dibuat.') : undefined}
             >
-              <MenuItem value="discord">Discord</MenuItem>
-              <MenuItem value="slack">Slack</MenuItem>
-              <MenuItem value="telegram">Telegram</MenuItem>
-              <MenuItem value="email">Email (SMTP)</MenuItem>
+              <MenuItem value="discord">{t('Discord')}</MenuItem>
+              <MenuItem value="slack">{t('Slack')}</MenuItem>
+              <MenuItem value="telegram">{t('Telegram')}</MenuItem>
+              <MenuItem value="email">{t('Email (SMTP)')}</MenuItem>
             </TextField>
             <TextField
-              label="Nama Channel"
-              placeholder="mis. Tim Ops"
+              label={t('Nama Channel')}
+              placeholder={t('mis. Tim Ops')}
               value={form.name}
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               fullWidth
@@ -340,19 +344,19 @@ function NotificationsTab() {
             {form.type === 'telegram' ? (
               <>
                 <TextField
-                  label="Bot Token"
+                  label={t('Bot Token')}
                   placeholder={editTarget?.hasTelegramBotToken ? '••••••• (kosongkan agar tidak berubah)' : 'mis. 123456789:AA...'}
                   value={form.telegramBotToken}
                   onChange={(e) => setForm((f) => ({ ...f, telegramBotToken: e.target.value }))}
-                  helperText="Token bot dari @BotFather."
+                  helperText={t('Token bot dari @BotFather.')}
                   fullWidth
                 />
                 <TextField
-                  label="Chat ID"
+                  label={t('Chat ID')}
                   placeholder="mis. -1001234567890"
                   value={form.telegramChatId}
                   onChange={(e) => setForm((f) => ({ ...f, telegramChatId: e.target.value }))}
-                  helperText="ID chat/grup tujuan notifikasi."
+                  helperText={t('ID chat/grup tujuan notifikasi.')}
                   fullWidth
                 />
               </>
@@ -360,7 +364,7 @@ function NotificationsTab() {
               <EmailChannelFields form={form} setForm={setForm} editTarget={editTarget} />
             ) : (
               <TextField
-                label="URL Webhook"
+                label={t('URL Webhook')}
                 placeholder={
                   editTarget?.hasWebhookUrl
                     ? '••••••• (kosongkan agar tidak berubah)'
@@ -377,19 +381,21 @@ function NotificationsTab() {
         </DialogContent>
         <DialogActions sx={{ px: 3, py: 2 }}>
           <Button color="inherit" onClick={() => setDialogOpen(false)} disabled={saving}>
-            Batal
+            {t('Batal')}
           </Button>
           <Button variant="contained" onClick={handleSave} disabled={saving || !isFormValid()}>
-            Simpan
+            {t('Simpan')}
           </Button>
         </DialogActions>
       </Dialog>
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title="Hapus channel ini?"
-        description={`Monitor yang memakai channel "${deleteTarget?.name}" tidak akan mengirim notifikasi lagi ke sana.`}
-        confirmLabel="Hapus"
+        title={t('Hapus channel ini?')}
+        description={t('Monitor yang memakai channel "{name}" tidak akan mengirim notifikasi lagi ke sana.', {
+          name: deleteTarget?.name || '',
+        })}
+        confirmLabel={t('Hapus')}
         destructive
         onConfirm={handleDelete}
         onClose={() => setDeleteTarget(null)}
@@ -400,18 +406,19 @@ function NotificationsTab() {
 
 // Field khusus channel email/SMTP. Dipisah agar alur tipe lain tetap ringkas.
 function EmailChannelFields({ form, setForm, editTarget }) {
+  const { t } = useLanguage();
   return (
     <>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
         <TextField
-          label="Host SMTP"
+          label={t('Host SMTP')}
           placeholder="mis. smtp.gmail.com"
           value={form.smtpHost}
           onChange={(e) => setForm((f) => ({ ...f, smtpHost: e.target.value }))}
           fullWidth
         />
         <TextField
-          label="Port"
+          label={t('Port')}
           type="number"
           value={form.smtpPort}
           onChange={(e) => setForm((f) => ({ ...f, smtpPort: e.target.value }))}
@@ -426,19 +433,19 @@ function EmailChannelFields({ form, setForm, editTarget }) {
             onChange={(e) => setForm((f) => ({ ...f, smtpSecure: e.target.checked }))}
           />
         }
-        label="Gunakan TLS langsung (biasanya port 465)"
+        label={t('Gunakan TLS langsung (biasanya port 465)')}
         sx={{ m: 0, alignSelf: 'flex-start' }}
       />
       <TextField
-        label="Username SMTP"
+        label={t('Username SMTP')}
         placeholder="mis. notifikasi@contoh.com"
         value={form.smtpUser}
         onChange={(e) => setForm((f) => ({ ...f, smtpUser: e.target.value }))}
-        helperText="Kosongkan bila server SMTP tidak memakai autentikasi."
+        helperText={t('Kosongkan bila server SMTP tidak memakai autentikasi.')}
         fullWidth
       />
       <TextField
-        label="Password SMTP"
+        label={t('Password SMTP')}
         type="password"
         placeholder={editTarget?.hasSmtpPassword ? '••••••• (kosongkan agar tidak berubah)' : 'Password / App Password'}
         value={form.smtpPassword}
@@ -447,19 +454,19 @@ function EmailChannelFields({ form, setForm, editTarget }) {
         autoComplete="new-password"
       />
       <TextField
-        label="Email Pengirim (From)"
+        label={t('Email Pengirim (From)')}
         placeholder="mis. Uptime Monitor <notifikasi@contoh.com>"
         value={form.emailFrom}
         onChange={(e) => setForm((f) => ({ ...f, emailFrom: e.target.value }))}
-        helperText="Opsional. Bila kosong, dipakai username SMTP."
+        helperText={t('Opsional. Bila kosong, dipakai username SMTP.')}
         fullWidth
       />
       <TextField
-        label="Email Penerima (To)"
+        label={t('Email Penerima (To)')}
         placeholder="mis. ops@contoh.com, oncall@contoh.com"
         value={form.emailTo}
         onChange={(e) => setForm((f) => ({ ...f, emailTo: e.target.value }))}
-        helperText="Pisahkan beberapa alamat dengan koma."
+        helperText={t('Pisahkan beberapa alamat dengan koma.')}
         fullWidth
         multiline
         minRows={1}
@@ -472,6 +479,7 @@ function EmailChannelFields({ form, setForm, editTarget }) {
 function AccountTab() {
   const { user, refreshMe } = useAuth();
   const { enqueueSnackbar } = useSnackbar();
+  const { t } = useLanguage();
   const [name, setName] = useState(user?.name || '');
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -485,9 +493,9 @@ function AccountTab() {
     try {
       await api.patch('/auth/profile', { name });
       await refreshMe();
-      enqueueSnackbar('Profil diperbarui.', { variant: 'success' });
+      enqueueSnackbar(t('Profil diperbarui.'), { variant: 'success' });
     } catch {
-      enqueueSnackbar('Gagal memperbarui profil.', { variant: 'error' });
+      enqueueSnackbar(t('Gagal memperbarui profil.'), { variant: 'error' });
     } finally {
       setSavingProfile(false);
     }
@@ -500,9 +508,11 @@ function AccountTab() {
       await api.patch('/auth/password', { currentPassword, newPassword });
       setCurrentPassword('');
       setNewPassword('');
-      enqueueSnackbar('Kata sandi berhasil diubah. Sesi lain telah dikeluarkan otomatis.', { variant: 'success' });
+      enqueueSnackbar(t('Kata sandi berhasil diubah. Sesi lain telah dikeluarkan otomatis.'), {
+        variant: 'success',
+      });
     } catch (err) {
-      setPasswordError(err.response?.data?.message || 'Gagal mengubah kata sandi.');
+      setPasswordError(err.response?.data?.message || t('Gagal mengubah kata sandi.'));
     } finally {
       setSavingPassword(false);
     }
@@ -512,20 +522,20 @@ function AccountTab() {
     <Stack spacing={3} sx={{ maxWidth: 420 }}>
       <Paper variant="outlined" sx={{ p: 3 }}>
         <Typography variant="h6" sx={{ mb: 2 }}>
-          Profil
+          {t('Profil')}
         </Typography>
         <Stack spacing={2}>
-          <TextField label="Email" value={user?.email || ''} disabled fullWidth />
-          <TextField label="Nama" value={name} onChange={(e) => setName(e.target.value)} fullWidth />
+          <TextField label={t('Email')} value={user?.email || ''} disabled fullWidth />
+          <TextField label={t('Nama')} value={name} onChange={(e) => setName(e.target.value)} fullWidth />
           <Button variant="contained" onClick={handleProfileSave} disabled={savingProfile || !name.trim()} sx={{ alignSelf: 'flex-start' }}>
-            Simpan Profil
+            {t('Simpan Profil')}
           </Button>
         </Stack>
       </Paper>
 
       <Paper variant="outlined" sx={{ p: 3 }}>
         <Typography variant="h6" sx={{ mb: 2 }}>
-          Ubah Kata Sandi
+          {t('Ubah Kata Sandi')}
         </Typography>
         {passwordError && (
           <Alert severity="error" sx={{ mb: 2 }}>
@@ -534,18 +544,18 @@ function AccountTab() {
         )}
         <Stack spacing={2}>
           <TextField
-            label="Kata Sandi Saat Ini"
+            label={t('Kata Sandi Saat Ini')}
             type="password"
             value={currentPassword}
             onChange={(e) => setCurrentPassword(e.target.value)}
             fullWidth
           />
           <TextField
-            label="Kata Sandi Baru"
+            label={t('Kata Sandi Baru')}
             type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
-            helperText="Minimal 8 karakter"
+            helperText={t('Minimal 8 karakter')}
             fullWidth
           />
           <Button
@@ -554,7 +564,7 @@ function AccountTab() {
             disabled={savingPassword || !currentPassword || newPassword.length < 8}
             sx={{ alignSelf: 'flex-start' }}
           >
-            Ubah Kata Sandi
+            {t('Ubah Kata Sandi')}
           </Button>
         </Stack>
       </Paper>
@@ -566,11 +576,12 @@ function AccountTab() {
 const emptyUser = { name: '', email: '', password: '', role: 'admin', isActive: true };
 
 function RoleChip({ role }) {
+  const { t } = useLanguage();
   const meta = ROLE_META[role] || ROLE_META.admin;
   return (
     <Chip
       size="small"
-      label={meta.label}
+      label={t(meta.label)}
       color={role === 'superadmin' ? 'primary' : 'default'}
       variant={role === 'superadmin' ? 'filled' : 'outlined'}
       sx={{ height: 22, fontSize: '0.7rem', fontWeight: 600 }}
@@ -579,10 +590,11 @@ function RoleChip({ role }) {
 }
 
 function StatusChip({ isActive }) {
+  const { t } = useLanguage();
   return (
     <Chip
       size="small"
-      label={isActive ? 'Aktif' : 'Nonaktif'}
+      label={isActive ? t('Aktif') : t('Nonaktif')}
       color={isActive ? 'success' : 'default'}
       variant={isActive ? 'outlined' : 'filled'}
       sx={{ height: 22, fontSize: '0.7rem', fontWeight: 600 }}
@@ -593,6 +605,7 @@ function StatusChip({ isActive }) {
 function UsersTab() {
   const { user: currentUser, refreshMe } = useAuth();
   const { enqueueSnackbar } = useSnackbar();
+  const { t } = useLanguage();
   const [users, setUsers] = useState(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(null); // null = mode tambah
@@ -605,7 +618,7 @@ function UsersTab() {
   const load = () => api.get('/auth/users').then((r) => setUsers(r.data.users));
 
   useEffect(() => {
-    load().catch(() => enqueueSnackbar('Gagal memuat daftar pengguna.', { variant: 'error' }));
+    load().catch(() => enqueueSnackbar(t('Gagal memuat daftar pengguna.'), { variant: 'error' }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -642,7 +655,7 @@ function UsersTab() {
         // Bila superadmin mengubah namanya sendiri, nama di header/sidebar
         // harus ikut berubah tanpa perlu reload halaman.
         if (data.user._id === currentUser?._id) await refreshMe();
-        enqueueSnackbar('Perubahan pengguna disimpan.', { variant: 'success' });
+        enqueueSnackbar(t('Perubahan pengguna disimpan.'), { variant: 'success' });
       } else {
         const { data } = await api.post('/auth/users', {
           name: form.name,
@@ -652,11 +665,11 @@ function UsersTab() {
           isActive: form.isActive,
         });
         setUsers((prev) => [...(prev || []), data.user]);
-        enqueueSnackbar('Pengguna ditambahkan.', { variant: 'success' });
+        enqueueSnackbar(t('Pengguna ditambahkan.'), { variant: 'success' });
       }
       setDialogOpen(false);
     } catch (err) {
-      setError(err.response?.data?.message || 'Gagal menyimpan pengguna.');
+      setError(err.response?.data?.message || t('Gagal menyimpan pengguna.'));
     } finally {
       setSaving(false);
     }
@@ -672,11 +685,14 @@ function UsersTab() {
       // aktif (migrasi 005 juga sudah membackfill, ini hanya jaring kedua).
       const { data } = await api.patch(`/auth/users/${u._id}`, { isActive: u.isActive === false });
       setUsers((prev) => prev.map((row) => (row._id === data.user._id ? data.user : row)));
-      enqueueSnackbar(`Akun "${u.name}" ${data.user.isActive ? 'diaktifkan' : 'dinonaktifkan'}.`, {
+      enqueueSnackbar(t('Akun "{name}" {state}.', {
+        name: u.name,
+        state: data.user.isActive ? t('diaktifkan') : t('dinonaktifkan'),
+      }), {
         variant: 'success',
       });
     } catch (err) {
-      enqueueSnackbar(err.response?.data?.message || 'Gagal mengubah status akun.', { variant: 'error' });
+      enqueueSnackbar(err.response?.data?.message || t('Gagal mengubah status akun.'), { variant: 'error' });
     } finally {
       setTogglingId(null);
     }
@@ -686,9 +702,9 @@ function UsersTab() {
     try {
       await api.delete(`/auth/users/${deleteTarget._id}`);
       setUsers((prev) => prev.filter((u) => u._id !== deleteTarget._id));
-      enqueueSnackbar('Pengguna dihapus.', { variant: 'success' });
+      enqueueSnackbar(t('Pengguna dihapus.'), { variant: 'success' });
     } catch (err) {
-      enqueueSnackbar(err.response?.data?.message || 'Gagal menghapus pengguna.', { variant: 'error' });
+      enqueueSnackbar(err.response?.data?.message || t('Gagal menghapus pengguna.'), { variant: 'error' });
     } finally {
       setDeleteTarget(null);
     }
@@ -708,8 +724,11 @@ function UsersTab() {
         sx={{ mb: 2 }}
       >
         <Typography variant="body2" color="text.secondary" sx={{ maxWidth: { xs: '100%', sm: 520 } }}>
-          Kelola akun yang dapat masuk ke dashboard. <strong>Super Admin</strong> punya akses penuh termasuk mengelola pengguna,{' '}
-          <strong>Admin</strong> hanya dapat mengelola data &amp; pengaturan. Akun <strong>Nonaktif</strong> tidak bisa login.
+          {t('Kelola akun yang dapat masuk ke dashboard.')}{' '}
+          <strong>{t('Super Admin')}</strong>{' '}
+          {t('punya akses penuh termasuk mengelola pengguna,')}{' '}
+          <strong>{t('Admin')}</strong> {t('hanya dapat mengelola data & pengaturan. Akun')}{' '}
+          <strong>{t('Nonaktif')}</strong> {t('tidak bisa login.')}
         </Typography>
         <Button
           variant="contained"
@@ -718,18 +737,18 @@ function UsersTab() {
           onClick={openCreate}
           sx={{ flexShrink: 0, width: { xs: '100%', sm: 'auto' }, whiteSpace: 'nowrap' }}
         >
-          Tambah Pengguna
+          {t('Tambah Pengguna')}
         </Button>
       </Stack>
 
       <Paper variant="outlined">
         {!users ? (
           <Box sx={{ p: 6, textAlign: 'center' }}>
-            <Typography color="text.secondary">Memuat…</Typography>
+            <Typography color="text.secondary">{t('Memuat…')}</Typography>
           </Box>
         ) : users.length === 0 ? (
           <Box sx={{ p: 6, textAlign: 'center' }}>
-            <Typography color="text.secondary">Belum ada pengguna.</Typography>
+            <Typography color="text.secondary">{t('Belum ada pengguna.')}</Typography>
           </Box>
         ) : (
           users.map((u) => (
@@ -768,7 +787,7 @@ function UsersTab() {
                     <Typography fontWeight={600} noWrap sx={{ minWidth: 0 }}>
                       {u.name}
                     </Typography>
-                    {isSelf(u) && <Chip size="small" label="Anda" sx={{ height: 20, fontSize: '0.7rem', flexShrink: 0 }} />}
+                    {isSelf(u) && <Chip size="small" label={t('Anda')} sx={{ height: 20, fontSize: '0.7rem', flexShrink: 0 }} />}
                   </Stack>
                   <Typography variant="body2" color="text.secondary" noWrap title={u.email}>
                     {u.email}
@@ -794,10 +813,10 @@ function UsersTab() {
                 <Tooltip
                   title={
                     isSelf(u)
-                      ? 'Tidak dapat menonaktifkan akun sendiri'
+                      ? t('Tidak dapat menonaktifkan akun sendiri')
                       : u.isActive
-                        ? 'Nonaktifkan akun'
-                        : 'Aktifkan akun'
+                        ? t('Nonaktifkan akun')
+                        : t('Aktifkan akun')
                   }
                 >
                   <span>
@@ -806,24 +825,24 @@ function UsersTab() {
                       checked={u.isActive !== false}
                       onChange={() => handleToggle(u)}
                       disabled={isSelf(u) || togglingId === u._id}
-                      inputProps={{ 'aria-label': `Ubah status akun ${u.name}` }}
+                      inputProps={{ 'aria-label': t('Ubah status akun {name}', { name: u.name }) }}
                       sx={{ ml: { xs: 0, sm: 0.5 } }}
                     />
                   </span>
                 </Tooltip>
-                <Tooltip title="Ubah pengguna">
-                  <IconButton size="small" onClick={() => openEdit(u)} aria-label={`Ubah ${u.name}`}>
+                <Tooltip title={t('Ubah pengguna')}>
+                  <IconButton size="small" onClick={() => openEdit(u)} aria-label={t('Ubah {name}', { name: u.name })}>
                     <EditRoundedIcon fontSize="small" />
                   </IconButton>
                 </Tooltip>
-                <Tooltip title={isSelf(u) ? 'Tidak dapat menghapus akun sendiri' : 'Hapus pengguna'}>
+                <Tooltip title={isSelf(u) ? t('Tidak dapat menghapus akun sendiri') : t('Hapus pengguna')}>
                   <span>
                     <IconButton
                       size="small"
                       color="error"
                       disabled={isSelf(u)}
                       onClick={() => setDeleteTarget(u)}
-                      aria-label={`Hapus ${u.name}`}
+                      aria-label={t('Hapus {name}', { name: u.name })}
                     >
                       <DeleteRoundedIcon fontSize="small" />
                     </IconButton>
@@ -846,54 +865,54 @@ function UsersTab() {
         maxWidth="xs"
         fullWidth
       >
-        <DialogTitle>{editing ? 'Ubah Pengguna' : 'Tambah Pengguna'}</DialogTitle>
+        <DialogTitle>{editing ? t('Ubah Pengguna') : t('Tambah Pengguna')}</DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2.5}>
             {error && <Alert severity="error">{error}</Alert>}
             <TextField
-              label="Nama"
+              label={t('Nama')}
               value={form.name}
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               autoFocus
               fullWidth
             />
             <TextField
-              label="Email"
+              label={t('Email')}
               type="email"
               value={form.email}
               onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
               fullWidth
             />
             <TextField
-              label={editing ? 'Kata Sandi Baru (opsional)' : 'Kata Sandi Sementara'}
+              label={editing ? t('Kata Sandi Baru (opsional)') : t('Kata Sandi Sementara')}
               type="password"
               value={form.password}
               onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
               helperText={
                 editing
-                  ? 'Kosongkan jika tidak ingin mengubah kata sandi. Minimal 8 karakter.'
-                  : 'Minimal 8 karakter'
+                  ? t('Kosongkan jika tidak ingin mengubah kata sandi. Minimal 8 karakter.')
+                  : t('Minimal 8 karakter')
               }
               error={passwordTooShort || resetPasswordTooShort}
               fullWidth
             />
             <FormControl fullWidth>
-              <InputLabel id="user-role-label">Peran</InputLabel>
+              <InputLabel id="user-role-label">{t('Peran')}</InputLabel>
               <Select
                 labelId="user-role-label"
-                label="Peran"
+                label={t('Peran')}
                 value={form.role}
                 onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))}
-                renderValue={(value) => ROLE_META[value]?.label || value}
+                renderValue={(value) => t(ROLE_META[value]?.label || value)}
               >
                 {Object.entries(ROLE_META).map(([value, meta]) => (
                   <MenuItem key={value} value={value}>
                     <Box sx={{ py: 0.25 }}>
                       <Typography variant="body2" fontWeight={600}>
-                        {meta.label}
+                        {t(meta.label)}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
-                        {meta.description}
+                        {t(meta.description)}
                       </Typography>
                     </Box>
                   </MenuItem>
@@ -911,10 +930,10 @@ function UsersTab() {
               label={
                 <Box>
                   <Typography variant="body2" fontWeight={600}>
-                    Akun Aktif
+                    {t('Akun Aktif')}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
-                    Nonaktifkan untuk mencegah pengguna ini login.
+                    {t('Nonaktifkan untuk mencegah pengguna ini login.')}
                   </Typography>
                 </Box>
               }
@@ -931,7 +950,7 @@ function UsersTab() {
           }}
         >
           <Button fullWidth color="inherit" onClick={() => setDialogOpen(false)} disabled={saving} sx={{ width: { xs: '100%', sm: 'auto' } }}>
-            Batal
+            {t('Batal')}
           </Button>
           <Button
             fullWidth
@@ -946,16 +965,18 @@ function UsersTab() {
             }
             sx={{ width: { xs: '100%', sm: 'auto' } }}
           >
-            {editing ? 'Simpan' : 'Tambah'}
+            {editing ? t('Simpan') : t('Tambah')}
           </Button>
         </DialogActions>
       </Dialog>
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title="Hapus pengguna ini?"
-        description={`"${deleteTarget?.name}" tidak akan bisa masuk lagi setelah dihapus.`}
-        confirmLabel="Hapus"
+        title={t('Hapus pengguna ini?')}
+        description={t('"{name}" tidak akan bisa masuk lagi setelah dihapus.', {
+          name: deleteTarget?.name || '',
+        })}
+        confirmLabel={t('Hapus')}
         destructive
         onConfirm={handleDelete}
         onClose={() => setDeleteTarget(null)}

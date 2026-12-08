@@ -8,6 +8,7 @@ import DeleteRoundedIcon from '@mui/icons-material/DeleteRounded';
 import { useNavigate } from 'react-router-dom';
 import HeartbeatBar from './HeartbeatBar';
 import { StatusDot, StatusBadge, uptimeColor } from './StatusPieces';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 function targetLabel(monitor) {
   if (monitor.type === 'http') return monitor.url;
@@ -17,6 +18,7 @@ function targetLabel(monitor) {
 
 export default function MonitorRow({ monitor, recentHeartbeats = [], onEdit, onDelete, onToggle }) {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [anchorEl, setAnchorEl] = useState(null);
 
   const openMenu = (e) => {
@@ -120,7 +122,7 @@ export default function MonitorRow({ monitor, recentHeartbeats = [], onEdit, onD
           <ListItemIcon>
             {monitor.isActive ? <PauseRoundedIcon fontSize="small" /> : <PlayArrowRoundedIcon fontSize="small" />}
           </ListItemIcon>
-          <ListItemText>{monitor.isActive ? 'Jeda pemantauan' : 'Lanjutkan pemantauan'}</ListItemText>
+          <ListItemText>{monitor.isActive ? t('Jeda pemantauan') : t('Lanjutkan pemantauan')}</ListItemText>
         </MenuItem>
         <MenuItem
           onClick={() => {
@@ -131,7 +133,7 @@ export default function MonitorRow({ monitor, recentHeartbeats = [], onEdit, onD
           <ListItemIcon>
             <EditRoundedIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText>Edit</ListItemText>
+          <ListItemText>{t('Edit')}</ListItemText>
         </MenuItem>
         <MenuItem
           onClick={() => {
@@ -143,7 +145,7 @@ export default function MonitorRow({ monitor, recentHeartbeats = [], onEdit, onD
           <ListItemIcon>
             <DeleteRoundedIcon fontSize="small" color="error" />
           </ListItemIcon>
-          <ListItemText>Hapus</ListItemText>
+          <ListItemText>{t('Hapus')}</ListItemText>
         </MenuItem>
       </Menu>
     </Box>

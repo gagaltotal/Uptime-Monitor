@@ -31,6 +31,7 @@ import {
   formatDateTime,
   lastNotifiedLabel,
 } from '../components/ssl/SslPieces';
+import { useLanguage } from '../context/LanguageContext.jsx';
 
 const REFRESH_INTERVAL_MS = 60 * 1000;
 
@@ -44,10 +45,10 @@ function sslTarget(ssl) {
   return ssl.port && ssl.port !== 443 ? `${ssl.domain}:${ssl.port}` : ssl.domain;
 }
 
-function durationLabel(seconds) {
-  if (!seconds) return 'Sedang berlangsung';
-  if (seconds >= 3600) return `${(seconds / 3600).toFixed(1)} jam`;
-  return `${Math.round(seconds / 60)} menit`;
+function durationLabel(seconds, t) {
+  if (!seconds) return t('Sedang berlangsung');
+  if (seconds >= 3600) return t('{n} jam', { n: (seconds / 3600).toFixed(1) });
+  return t('{n} menit', { n: Math.round(seconds / 60) });
 }
 
 function StatCard({ label, value, mono, color }) {
@@ -57,7 +58,7 @@ function StatCard({ label, value, mono, color }) {
         px: { xs: 2, sm: 1.75, md: 2 },
         py: { xs: 1.25, sm: 1.5 },
         minWidth: 0,
-        borderColor: (t) => t.palette.surface.line,
+        borderColor: (theme) => theme.palette.surface.line,
         borderBottom: { xs: '1px solid', sm: 'none' },
         borderRight: { xs: 'none', sm: '1px solid' },
         '&:last-of-type': { borderBottom: 'none', borderRight: 'none' },
@@ -72,7 +73,7 @@ function StatCard({ label, value, mono, color }) {
       </Typography>
       <Typography
         sx={{
-          fontFamily: (t) => (mono ? t.typography.fontFamilyMono : undefined),
+          fontFamily: (theme) => (mono ? theme.typography.fontFamilyMono : undefined),
           fontSize: { xs: '1.05rem', sm: '1.15rem', md: '1.25rem' },
           fontWeight: 700,
           lineHeight: 1.25,
@@ -92,14 +93,14 @@ function DetailRow({ label, value, mono }) {
       direction="row"
       justifyContent="space-between"
       spacing={2}
-      sx={{ py: 1.25, borderBottom: (t) => `1px solid ${t.palette.surface.line}`, '&:last-of-type': { borderBottom: 'none' } }}
+      sx={{ py: 1.25, borderBottom: (theme) => `1px solid ${theme.palette.surface.line}`, '&:last-of-type': { borderBottom: 'none' } }}
     >
       <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>
         {label}
       </Typography>
       <Typography
         variant="body2"
-        sx={{ fontFamily: (t) => (mono ? t.typography.fontFamilyMono : undefined), textAlign: 'right', wordBreak: 'break-word' }}
+        sx={{ fontFamily: (theme) => (mono ? theme.typography.fontFamilyMono : undefined), textAlign: 'right', wordBreak: 'break-word' }}
       >
         {value ?? '—'}
       </Typography>
@@ -108,12 +109,13 @@ function DetailRow({ label, value, mono }) {
 }
 
 function IncidentRow({ incident }) {
+  const { t, locale } = useLanguage();
   return (
     <Box
       sx={{
         px: 2,
         py: 1.5,
-        borderBottom: (t) => `1px solid ${t.palette.surface.line}`,
+        borderBottom: (theme) => `1px solid ${theme.palette.surface.line}`,
         '&:last-of-type': { borderBottom: 'none' },
       }}
     >
@@ -121,27 +123,27 @@ function IncidentRow({ incident }) {
         <Stack direction="row" spacing={1} alignItems="center">
           <Chip
             size="small"
-            label={INCIDENT_TYPE_LABEL[incident.type] || incident.type}
+            label={t(INCIDENT_TYPE_LABEL[incident.type] || incident.type)}
             color={incident.severity === 'critical' ? 'error' : 'warning'}
             variant="outlined"
             sx={{ fontSize: '0.7rem' }}
           />
           <Chip
             size="small"
-            label={incident.status === 'ongoing' ? 'BERLANGSUNG' : 'SELESAI'}
+            label={incident.status === 'ongoing' ? t('BERLANGSUNG') : t('SELESAI')}
             color={incident.status === 'ongoing' ? 'error' : 'default'}
-            sx={{ fontFamily: (t) => t.typography.fontFamilyMono }}
+            sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono }}
           />
         </Stack>
         <Typography variant="caption" color="text.secondary">
-          {formatDateTime(incident.startedAt)}
+          {formatDateTime(incident.startedAt, locale)}
         </Typography>
       </Stack>
       <Typography variant="body2" color="text.secondary" sx={{ wordBreak: 'break-word' }}>
         {incident.cause || '—'}
       </Typography>
       <Typography variant="caption" color="text.secondary">
-        Durasi: {durationLabel(incident.durationSeconds)}
+        {t('Durasi:')} {durationLabel(incident.durationSeconds, t)}
       </Typography>
     </Box>
   );
@@ -151,6 +153,7 @@ export default function SslMonitorDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { enqueueSnackbar } = useSnackbar();
+  const { t, locale } = useLanguage();
   const [data, setData] = useState(null);
   const [incidents, setIncidents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -167,13 +170,13 @@ export default function SslMonitorDetail() {
         setIncidents(res.data.incidents || []);
       } catch (err) {
         if (!silent) {
-          setError(err.response?.data?.message || 'Gagal memuat detail monitor SSL.');
+          setError(err.response?.data?.message || t('Gagal memuat detail monitor SSL.'));
         }
       } finally {
         setLoading(false);
       }
     },
-    [id]
+    [id, t]
   );
 
   useEffect(() => {
@@ -196,9 +199,9 @@ export default function SslMonitorDetail() {
       const res = await api.post(`/ssl/${id}/check`);
       setData((prev) => ({ ...prev, ...res.data.monitor }));
       await load({ silent: true });
-      enqueueSnackbar('Pengecekan selesai.', { variant: 'success' });
+      enqueueSnackbar(t('Pengecekan selesai.'), { variant: 'success' });
     } catch {
-      enqueueSnackbar('Gagal memeriksa sertifikat.', { variant: 'error' });
+      enqueueSnackbar(t('Gagal memeriksa sertifikat.'), { variant: 'error' });
     } finally {
       setChecking(false);
     }
@@ -209,24 +212,24 @@ export default function SslMonitorDetail() {
       const res = await api.patch(`/ssl/${id}/toggle`);
       setData((prev) => ({ ...prev, ...res.data.monitor }));
     } catch {
-      enqueueSnackbar('Gagal mengubah status.', { variant: 'error' });
+      enqueueSnackbar(t('Gagal mengubah status.'), { variant: 'error' });
     }
   };
 
   const handleUpdate = async (payload) => {
     const res = await api.put(`/ssl/${id}`, payload);
     setData((prev) => ({ ...prev, ...res.data.monitor }));
-    enqueueSnackbar('Monitor SSL diperbarui.', { variant: 'success' });
+    enqueueSnackbar(t('Monitor SSL diperbarui.'), { variant: 'success' });
     setFormOpen(false);
   };
 
   const handleDelete = async () => {
     try {
       await api.delete(`/ssl/${id}`);
-      enqueueSnackbar('Monitor SSL dihapus.', { variant: 'success' });
+      enqueueSnackbar(t('Monitor SSL dihapus.'), { variant: 'success' });
       navigate('/ssl');
     } catch {
-      enqueueSnackbar('Gagal menghapus monitor SSL.', { variant: 'error' });
+      enqueueSnackbar(t('Gagal menghapus monitor SSL.'), { variant: 'error' });
     }
   };
 
@@ -242,9 +245,9 @@ export default function SslMonitorDetail() {
     return (
       <Box>
         <Button startIcon={<ArrowBackRoundedIcon />} onClick={() => navigate('/ssl')} sx={{ mb: 2 }}>
-          Kembali
+          {t('Kembali')}
         </Button>
-        <Alert severity="error">{error || 'Monitor SSL tidak ditemukan.'}</Alert>
+        <Alert severity="error">{error || t('Monitor SSL tidak ditemukan.')}</Alert>
       </Box>
     );
   }
@@ -255,7 +258,7 @@ export default function SslMonitorDetail() {
   return (
     <Box>
       <Button startIcon={<ArrowBackRoundedIcon />} onClick={() => navigate('/ssl')} sx={{ mb: 2 }}>
-        Kembali
+        {t('Kembali')}
       </Button>
 
       <Stack
@@ -272,7 +275,7 @@ export default function SslMonitorDetail() {
             </Typography>
             <SslStatusChip status={ssl.status} isActive={ssl.isActive} />
           </Stack>
-          <Typography variant="body2" color="text.secondary" sx={{ fontFamily: (t) => t.typography.fontFamilyMono }}>
+          <Typography variant="body2" color="text.secondary" sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono }}>
             {sslTarget(ssl)}
             {ssl.issuer ? ` · ${ssl.issuer}` : ''}
           </Typography>
@@ -284,9 +287,9 @@ export default function SslMonitorDetail() {
             onClick={handleCheck}
             disabled={checking}
           >
-            Periksa
+            {t('Periksa')}
           </Button>
-          <Tooltip title={ssl.isActive ? 'Nonaktifkan' : 'Aktifkan'}>
+          <Tooltip title={ssl.isActive ? t('Nonaktifkan') : t('Aktifkan')}>
             <IconButton onClick={handleToggle}>
               {ssl.isActive ? <PauseRoundedIcon /> : <PlayArrowRoundedIcon />}
             </IconButton>
@@ -302,74 +305,76 @@ export default function SslMonitorDetail() {
 
       {ssl.status === 'expired' && (
         <Alert severity="error" sx={{ mb: 2 }}>
-          Sertifikat sudah <strong>kedaluwarsa</strong>. Segera perbarui agar situs kembali aman diakses.
+          {t('Sertifikat sudah')} <strong>{t('kedaluwarsa')}</strong>.{' '}
+          {t('Segera perbarui agar situs kembali aman diakses.')}
         </Alert>
       )}
       {ssl.status === 'expiring' && (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          Sertifikat akan kedaluwarsa dalam <strong>{ssl.daysRemaining} hari</strong>. Segera lakukan perpanjangan.
+          {t('Sertifikat akan kedaluwarsa dalam')} <strong>{t('{n} hari', { n: ssl.daysRemaining })}</strong>.{' '}
+          {t('Segera lakukan perpanjangan.')}
         </Alert>
       )}
       {ssl.status === 'error' && (
         <Alert severity="error" sx={{ mb: 2 }}>
-          Gagal membaca sertifikat: {ssl.lastMessage || 'Pengecekan TLS gagal.'}
+          {t('Gagal membaca sertifikat:')} {ssl.lastMessage || t('Pengecekan TLS gagal.')}
         </Alert>
       )}
 
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} sx={{ mb: 1 }}>
         <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 }, flex: '1 1 60%' }}>
           <Typography variant="h6" sx={{ mb: 1.5 }}>
-            Informasi Sertifikat
+            {t('Informasi Sertifikat')}
           </Typography>
-          <DetailRow label="Domain" value={sslTarget(ssl)} mono />
-          <DetailRow label="Penerbit (Issuer)" value={ssl.issuer} />
-          <DetailRow label="Subjek" value={ssl.subject} />
-          <DetailRow label="Nomor Seri" value={ssl.serialNumber} mono />
-          <DetailRow label="Berlaku sejak" value={formatDate(ssl.validFrom)} />
-          <DetailRow label="Tanggal Kedaluwarsa" value={formatDate(ssl.expiresAt)} />
+          <DetailRow label={t('Domain')} value={sslTarget(ssl)} mono />
+          <DetailRow label={t('Penerbit (Issuer)')} value={ssl.issuer} />
+          <DetailRow label={t('Subjek')} value={ssl.subject} />
+          <DetailRow label={t('Nomor Seri')} value={ssl.serialNumber} mono />
+          <DetailRow label={t('Berlaku sejak')} value={formatDate(ssl.validFrom, locale)} />
+          <DetailRow label={t('Tanggal Kedaluwarsa')} value={formatDate(ssl.expiresAt, locale)} />
           <DetailRow
-            label="Sisa hari"
+            label={t('Sisa hari')}
             value={<DaysLeft days={ssl.daysRemaining} />}
           />
-          <DetailRow label="Status" value={<SslStatusChip status={ssl.status} isActive={ssl.isActive} />} />
-          <DetailRow label="Terakhir dinotifikasi" value={lastNotifiedLabel(ssl.lastNotifiedAt)} />
-          <DetailRow label="Terakhir dicek" value={ssl.lastCheckedAt ? formatDateTime(ssl.lastCheckedAt) : 'Belum pernah'} />
+          <DetailRow label={t('Status')} value={<SslStatusChip status={ssl.status} isActive={ssl.isActive} />} />
+          <DetailRow label={t('Terakhir dinotifikasi')} value={lastNotifiedLabel(ssl.lastNotifiedAt, t)} />
+          <DetailRow label={t('Terakhir dicek')} value={ssl.lastCheckedAt ? formatDateTime(ssl.lastCheckedAt, locale) : t('Belum pernah')} />
         </Paper>
 
         <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 }, flex: '1 1 40%' }}>
           <Typography variant="h6" sx={{ mb: 1.5 }}>
-            Ringkasan
+            {t('Ringkasan')}
           </Typography>
           <Box
             sx={{
               display: 'grid',
               gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(3, minmax(0, 1fr))' },
-              border: (t) => `1px solid ${t.palette.surface.line}`,
+              border: (theme) => `1px solid ${theme.palette.surface.line}`,
               borderRadius: 1.5,
               overflow: 'hidden',
               mb: 2,
             }}
           >
             <StatCard
-              label="Sisa hari"
+              label={t('Sisa hari')}
               value={ssl.daysRemaining ?? '—'}
               mono
-              color={(t) => (ssl.daysRemaining < 0 ? t.palette.status.down : undefined)}
+              color={(theme) => (ssl.daysRemaining < 0 ? theme.palette.status.down : undefined)}
             />
-            <StatCard label="Insiden aktif" value={ongoing} mono />
-            <StatCard label="Total insiden" value={incidents.length} mono />
+            <StatCard label={t('Insiden aktif')} value={ongoing} mono />
+            <StatCard label={t('Total insiden')} value={incidents.length} mono />
           </Box>
           <Divider sx={{ mb: 2 }} />
-          <DetailRow label="Interval" value={`${Math.round(ssl.interval / 60)} menit`} />
-          <DetailRow label="Ambang peringatan" value={`${ssl.alertThresholdDays ?? 14} hari`} />
-          <DetailRow label="Timeout" value={`${ssl.timeout} detik`} />
-          <DetailRow label="Percobaan ulang" value={ssl.retries ?? 1} />
+          <DetailRow label={t('Interval')} value={t('{n} menit', { n: Math.round(ssl.interval / 60) })} />
+          <DetailRow label={t('Ambang peringatan')} value={t('{n} hari', { n: ssl.alertThresholdDays ?? 14 })} />
+          <DetailRow label={t('Timeout')} value={t('{n} detik', { n: ssl.timeout })} />
+          <DetailRow label={t('Percobaan ulang')} value={ssl.retries ?? 1} />
           <DetailRow
-            label="Kanal notifikasi"
+            label={t('Kanal notifikasi')}
             value={
               ssl.notificationChannels?.length
                 ? ssl.notificationChannels.map((c) => c.name || c).join(', ')
-                : 'Tidak ada'
+                : t('Tidak ada')
             }
           />
         </Paper>
@@ -377,12 +382,12 @@ export default function SslMonitorDetail() {
 
       <Paper variant="outlined" sx={{ mt: 3 }}>
         <Box sx={{ px: 2, py: 1.5 }}>
-          <Typography variant="h6">Riwayat Insiden</Typography>
+          <Typography variant="h6">{t('Riwayat Insiden')}</Typography>
         </Box>
         <Divider />
         {incidents.length === 0 ? (
           <Box sx={{ textAlign: 'center', py: 5 }}>
-            <Typography color="text.secondary">Belum ada insiden untuk monitor ini.</Typography>
+            <Typography color="text.secondary">{t('Belum ada insiden untuk monitor ini.')}</Typography>
           </Box>
         ) : (
           incidents.map((incident) => <IncidentRow key={incident._id} incident={incident} />)
@@ -398,9 +403,9 @@ export default function SslMonitorDetail() {
 
       <ConfirmDialog
         open={deleteOpen}
-        title="Hapus Monitor SSL"
-        description={`Hapus monitor SSL "${ssl.name}"? Semua riwayat insiden terkait akan dihapus.`}
-        confirmLabel="Hapus"
+        title={t('Hapus Monitor SSL')}
+        description={t('Hapus monitor SSL "{name}"? Semua riwayat insiden terkait akan dihapus.', { name: ssl.name })}
+        confirmLabel={t('Hapus')}
         destructive
         onConfirm={handleDelete}
         onClose={() => setDeleteOpen(false)}

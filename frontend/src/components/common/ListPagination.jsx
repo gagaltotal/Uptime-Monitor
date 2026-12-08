@@ -8,6 +8,7 @@ import {
   useMediaQuery,
   useTheme,
 } from '@mui/material';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 /**
  * Pilihan jumlah baris per halaman. Default 10, maksimum 100.
@@ -47,6 +48,7 @@ export default function ListPagination({
   itemLabel = 'data',
 }) {
   const theme = useTheme();
+  const { t } = useLanguage();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
   // Tidak ada yang perlu dipaginasi bila daftarnya kosong.
@@ -63,13 +65,13 @@ export default function ListPagination({
   const sizeSelector = (
     <Stack direction="row" spacing={1} alignItems="center" justifyContent="center">
       <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-        Baris per halaman
+        {t('Baris per halaman')}
       </Typography>
       <FormControl size="small" variant="outlined">
         <Select
           value={pageSize}
           onChange={(event) => onPageSizeChange(Number(event.target.value))}
-          inputProps={{ 'aria-label': 'Jumlah baris per halaman' }}
+          inputProps={{ 'aria-label': t('Jumlah baris per halaman') }}
           sx={{ minWidth: 76, fontSize: '0.8125rem' }}
         >
           {PAGE_SIZE_OPTIONS.map((option) => (
@@ -95,7 +97,12 @@ export default function ListPagination({
         color="text.secondary"
         sx={{ textAlign: { xs: 'center', sm: 'left' } }}
       >
-        Menampilkan {start}–{end} dari {total} {itemLabel}
+        {t('Menampilkan {a}–{b} dari {total} {label}', {
+          a: start,
+          b: end,
+          total,
+          label: t(itemLabel),
+        })}
       </Typography>
 
       <Stack

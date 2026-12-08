@@ -13,6 +13,7 @@ import {
 import RefreshIcon from '@mui/icons-material/Refresh';
 import FunctionsIcon from '@mui/icons-material/Functions';
 import api from '../../api/axios';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 /**
  * Captcha matematika untuk halaman login.
@@ -34,6 +35,7 @@ import api from '../../api/axios';
  * ditekan.
  */
 export default function MathCaptcha({ onChange, disabled = false, error: externalError = '' }) {
+  const { t } = useLanguage();
   const [question, setQuestion] = useState('');
   const [token, setToken] = useState('');
   const [answer, setAnswer] = useState('');
@@ -69,7 +71,7 @@ export default function MathCaptcha({ onChange, disabled = false, error: externa
       if (!mountedRef.current) return;
       setQuestion('');
       setToken('');
-      setError(err.response?.data?.message || 'Gagal memuat captcha. Coba muat ulang.');
+      setError(err.response?.data?.message || t('Gagal memuat captcha. Coba muat ulang.'));
       onChangeRef.current?.({ token: '', answer: '' });
     } finally {
       if (mountedRef.current) setLoading(false);
@@ -114,7 +116,7 @@ export default function MathCaptcha({ onChange, disabled = false, error: externa
           >
             <Box
               aria-live="polite"
-              aria-label={question ? `Soal captcha: ${question}` : 'Memuat soal captcha'}
+              aria-label={question ? t('Soal captcha: {q}', { q: question }) : t('Memuat soal captcha')}
               sx={{
                 display: 'flex',
                 alignItems: 'center',
@@ -128,7 +130,7 @@ export default function MathCaptcha({ onChange, disabled = false, error: externa
                 border: '1px dashed',
                 borderColor: 'divider',
                 bgcolor: 'surface.raised',
-                fontFamily: (t) => t.typography.fontFamilyMono,
+                fontFamily: (theme) => theme.typography.fontFamilyMono,
                 fontSize: { xs: '1.05rem', sm: '1rem' },
                 fontWeight: 600,
                 letterSpacing: '0.04em',
@@ -151,14 +153,14 @@ export default function MathCaptcha({ onChange, disabled = false, error: externa
               )}
             </Box>
 
-            <Tooltip title="Ganti soal">
+            <Tooltip title={t('Ganti soal')}>
               <span>
                 <IconButton
                   type="button"
                   size="small"
                   onClick={loadCaptcha}
                   disabled={loading || disabled}
-                  aria-label="Ganti soal captcha"
+                  aria-label={t('Ganti soal captcha')}
                   sx={{ color: 'text.secondary' }}
                 >
                   <RefreshIcon fontSize="small" />
@@ -168,24 +170,24 @@ export default function MathCaptcha({ onChange, disabled = false, error: externa
           </Stack>
 
           <TextField
-            label="Jawab"
+            label={t('Jawab')}
             size="small"
             value={answer}
             onChange={handleAnswerChange}
             disabled={disabled || loading || !token}
-            placeholder="Hasil"
+            placeholder={t('Hasil')}
             inputProps={{
               inputMode: 'numeric',
               pattern: '[0-9-]*',
               autoComplete: 'off',
               maxLength: 5,
-              'aria-label': 'Jawab captcha',
+              'aria-label': t('Jawab captcha'),
             }}
             error={isError}
             fullWidth
             sx={{ flex: 1 }}
             InputProps={{
-              sx: { fontFamily: (t) => t.typography.fontFamilyMono, letterSpacing: '0.02em' },
+              sx: { fontFamily: (theme) => theme.typography.fontFamilyMono, letterSpacing: '0.02em' },
               endAdornment: (
                 <InputAdornment position="end">
                   <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
@@ -203,7 +205,7 @@ export default function MathCaptcha({ onChange, disabled = false, error: externa
         color={isError ? 'error.main' : 'text.secondary'}
         sx={{ display: 'block', mt: 0.75, px: 0.25, lineHeight: 1.5 }}
       >
-        {message || 'Hitung hasil soal di atas untuk melanjutkan.'}
+        {message || t('Hitung hasil soal di atas untuk melanjutkan.')}
       </Typography>
     </Box>
   );

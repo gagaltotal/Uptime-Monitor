@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { Alert, Box, Button, Paper, Stack, TextField, Typography } from '@mui/material';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext.jsx';
 
 export default function Setup() {
   const { setupAdmin, needsSetup, isAuthenticated } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -21,7 +23,7 @@ export default function Setup() {
     e.preventDefault();
     setError('');
     if (password.length < 8) {
-      setError('Kata sandi minimal 8 karakter.');
+      setError(t('Kata sandi minimal 8 karakter.'));
       return;
     }
     setLoading(true);
@@ -29,7 +31,7 @@ export default function Setup() {
       await setupAdmin(name, email, password);
       navigate('/', { replace: true });
     } catch (err) {
-      setError(err.response?.data?.message || 'Gagal membuat akun admin.');
+      setError(err.response?.data?.message || t('Gagal membuat akun admin.'));
     } finally {
       setLoading(false);
     }
@@ -40,17 +42,18 @@ export default function Setup() {
       <Paper component="form" onSubmit={handleSubmit} variant="outlined" sx={{ p: 4, width: '100%', maxWidth: 400 }}>
         <Stack direction="row" alignItems="center" spacing={1.25} sx={{ mb: 3 }}>
           <Box sx={{ width: 11, height: 11, borderRadius: '3px', bgcolor: 'primary.main' }} />
-          <Typography sx={{ fontFamily: (t) => t.typography.h1.fontFamily, fontWeight: 700, fontSize: '1.15rem' }}>
+          <Typography sx={{ fontFamily: (theme) => theme.typography.h1.fontFamily, fontWeight: 700, fontSize: '1.15rem' }}>
             Uptime Monitor
           </Typography>
         </Stack>
 
         <Typography variant="h5" sx={{ mb: 0.5 }}>
-          Selamat datang 👋
+          {t('Selamat datang 👋')}
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-          Buat akun admin pertama untuk mulai memantau server dan situs Anda. Setelah ini dibuat,
-          pendaftaran publik akan otomatis dinonaktifkan.
+          {t(
+            'Buat akun admin pertama untuk mulai memantau server dan situs Anda. Setelah ini dibuat, pendaftaran publik akan otomatis dinonaktifkan.',
+          )}
         </Typography>
 
         {error && (
@@ -60,9 +63,9 @@ export default function Setup() {
         )}
 
         <Stack spacing={2}>
-          <TextField label="Nama" value={name} onChange={(e) => setName(e.target.value)} required autoFocus fullWidth />
+          <TextField label={t('Nama')} value={name} onChange={(e) => setName(e.target.value)} required autoFocus fullWidth />
           <TextField
-            label="Email"
+            label={t('Email')}
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -70,16 +73,16 @@ export default function Setup() {
             fullWidth
           />
           <TextField
-            label="Kata Sandi"
+            label={t('Kata Sandi')}
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
             fullWidth
-            helperText="Minimal 8 karakter"
+            helperText={t('Minimal 8 karakter')}
           />
           <Button type="submit" variant="contained" size="large" disabled={loading} fullWidth>
-            {loading ? 'Membuat akun…' : 'Buat Akun Admin'}
+            {loading ? t('Membuat akun…') : t('Buat Akun Admin')}
           </Button>
         </Stack>
       </Paper>

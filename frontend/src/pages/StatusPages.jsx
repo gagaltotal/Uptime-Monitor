@@ -30,6 +30,7 @@ import PublicRoundedIcon from '@mui/icons-material/PublicRounded';
 import { useSnackbar } from 'notistack';
 import api from '../api/axios';
 import ConfirmDialog from '../components/common/ConfirmDialog';
+import { useLanguage } from '../context/LanguageContext.jsx';
 
 function slugify(text) {
   return text
@@ -45,6 +46,7 @@ const emptyForm = { slug: '', title: '', description: '', isPublished: true, mon
 
 export default function StatusPages() {
   const { enqueueSnackbar } = useSnackbar();
+  const { t } = useLanguage();
   const [pages, setPages] = useState(null);
   const [monitors, setMonitors] = useState([]);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -54,7 +56,7 @@ export default function StatusPages() {
   const load = () => api.get('/status-pages').then((r) => setPages(r.data.statusPages));
 
   useEffect(() => {
-    load().catch(() => enqueueSnackbar('Gagal memuat halaman status.', { variant: 'error' }));
+    load().catch(() => enqueueSnackbar(t('Gagal memuat halaman status.'), { variant: 'error' }));
     api.get('/monitors').then((r) => setMonitors(r.data.monitors)).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -63,16 +65,16 @@ export default function StatusPages() {
 
   const handleCopy = (slug) => {
     navigator.clipboard.writeText(`${publicOrigin}/status/${slug}`);
-    enqueueSnackbar('Tautan disalin ke clipboard.', { variant: 'success' });
+    enqueueSnackbar(t('Tautan disalin ke clipboard.'), { variant: 'success' });
   };
 
   const handleDelete = async () => {
     try {
       await api.delete(`/status-pages/${deleteTarget._id}`);
       setPages((prev) => prev.filter((p) => p._id !== deleteTarget._id));
-      enqueueSnackbar('Halaman status dihapus.', { variant: 'success' });
+      enqueueSnackbar(t('Halaman status dihapus.'), { variant: 'success' });
     } catch {
-      enqueueSnackbar('Gagal menghapus halaman status.', { variant: 'error' });
+      enqueueSnackbar(t('Gagal menghapus halaman status.'), { variant: 'error' });
     } finally {
       setDeleteTarget(null);
     }
@@ -82,9 +84,9 @@ export default function StatusPages() {
     <Box>
       <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} spacing={2} sx={{ mb: 3 }}>
         <Box>
-          <Typography variant="h3">Halaman Status</Typography>
+          <Typography variant="h3">{t('Halaman Status')}</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            Buat halaman status publik untuk dibagikan ke pengguna Anda.
+            {t('Buat halaman status publik untuk dibagikan ke pengguna Anda.')}
           </Typography>
         </Box>
         <Button
@@ -95,19 +97,21 @@ export default function StatusPages() {
             setDialogOpen(true);
           }}
         >
-          Buat Halaman
+          {t('Buat Halaman')}
         </Button>
       </Stack>
 
       <Paper variant="outlined">
         {!pages ? (
           <Box sx={{ p: 6, textAlign: 'center' }}>
-            <Typography color="text.secondary">Memuat…</Typography>
+            <Typography color="text.secondary">{t('Memuat…')}</Typography>
           </Box>
         ) : pages.length === 0 ? (
           <Box sx={{ p: 8, textAlign: 'center' }}>
             <PublicRoundedIcon sx={{ fontSize: 36, color: 'text.secondary', mb: 1 }} />
-            <Typography color="text.secondary">Belum ada halaman status. Buat satu untuk mulai berbagi status layanan Anda.</Typography>
+            <Typography color="text.secondary">
+              {t('Belum ada halaman status. Buat satu untuk mulai berbagi status layanan Anda.')}
+            </Typography>
           </Box>
         ) : (
           pages.map((page) => (
@@ -120,23 +124,23 @@ export default function StatusPages() {
                   <Typography variant="body1" fontWeight={600} noWrap>
                     {page.title}
                   </Typography>
-                  {!page.isPublished && <Chip size="small" label="Draf" />}
+                  {!page.isPublished && <Chip size="small" label={t('Draf')} />}
                 </Stack>
                 <Typography
                   variant="body2"
                   color="text.secondary"
                   noWrap
-                  sx={{ fontFamily: (t) => t.typography.fontFamilyMono, fontSize: '0.75rem' }}
+                  sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, fontSize: '0.75rem' }}
                 >
-                  /status/{page.slug} · {page.monitors.length} layanan
+                  {t('/status/{slug} · {n} layanan', { slug: page.slug, n: page.monitors.length })}
                 </Typography>
               </Box>
-              <Tooltip title="Salin tautan publik">
+              <Tooltip title={t('Salin tautan publik')}>
                 <IconButton size="small" onClick={() => handleCopy(page.slug)}>
                   <ContentCopyRoundedIcon fontSize="small" />
                 </IconButton>
               </Tooltip>
-              <Tooltip title="Buka halaman publik">
+              <Tooltip title={t('Buka halaman publik')}>
                 <IconButton size="small" component="a" href={`/status/${page.slug}`} target="_blank" rel="noopener">
                   <OpenInNewRoundedIcon fontSize="small" />
                 </IconButton>
@@ -174,9 +178,11 @@ export default function StatusPages() {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title="Hapus halaman status ini?"
-        description={`Tautan publik "/status/${deleteTarget?.slug}" tidak akan bisa diakses lagi setelah dihapus.`}
-        confirmLabel="Hapus"
+        title={t('Hapus halaman status ini?')}
+        description={t('Tautan publik "/status/{slug}" tidak akan bisa diakses lagi setelah dihapus.', {
+          slug: deleteTarget?.slug || '',
+        })}
+        confirmLabel={t('Hapus')}
         destructive
         onConfirm={handleDelete}
         onClose={() => setDeleteTarget(null)}
@@ -187,6 +193,7 @@ export default function StatusPages() {
 
 function StatusPageDialog({ open, initial, monitors, onClose, onSaved }) {
   const { enqueueSnackbar } = useSnackbar();
+  const { t } = useLanguage();
   const [form, setForm] = useState(emptyForm);
   const [slugTouched, setSlugTouched] = useState(false);
   const [error, setError] = useState('');
@@ -229,9 +236,9 @@ function StatusPageDialog({ open, initial, monitors, onClose, onSaved }) {
         ? await api.put(`/status-pages/${initial._id}`, payload)
         : await api.post('/status-pages', payload);
       onSaved(data.statusPage);
-      enqueueSnackbar(isEdit ? 'Halaman status diperbarui.' : 'Halaman status dibuat.', { variant: 'success' });
+      enqueueSnackbar(isEdit ? t('Halaman status diperbarui.') : t('Halaman status dibuat.'), { variant: 'success' });
     } catch (err) {
-      setError(err.response?.data?.message || 'Gagal menyimpan halaman status.');
+      setError(err.response?.data?.message || t('Gagal menyimpan halaman status.'));
     } finally {
       setSaving(false);
     }
@@ -239,26 +246,32 @@ function StatusPageDialog({ open, initial, monitors, onClose, onSaved }) {
 
   return (
     <Dialog open={open} onClose={saving ? undefined : onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>{isEdit ? 'Edit Halaman Status' : 'Buat Halaman Status'}</DialogTitle>
+      <DialogTitle>{isEdit ? t('Edit Halaman Status') : t('Buat Halaman Status')}</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2.5}>
           {error && <Alert severity="error">{error}</Alert>}
 
-          <TextField label="Judul" value={form.title} onChange={(e) => handleTitleChange(e.target.value)} fullWidth autoFocus />
+          <TextField
+            label={t('Judul')}
+            value={form.title}
+            onChange={(e) => handleTitleChange(e.target.value)}
+            fullWidth
+            autoFocus
+          />
 
           <TextField
-            label="Slug URL"
+            label={t('Slug URL')}
             value={form.slug}
             onChange={(e) => {
               setSlugTouched(true);
               setForm((f) => ({ ...f, slug: e.target.value }));
             }}
-            helperText={`Akan dapat diakses di: /status/${form.slug || '…'}`}
+            helperText={t('Akan dapat diakses di: /status/{slug}', { slug: form.slug || '…' })}
             fullWidth
           />
 
           <TextField
-            label="Deskripsi (opsional)"
+            label={t('Deskripsi (opsional)')}
             value={form.description}
             onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
             multiline
@@ -283,7 +296,9 @@ function StatusPageDialog({ open, initial, monitors, onClose, onSaved }) {
                 }),
               }))
             }
-            renderInput={(params) => <TextField {...params} label="Layanan yang ditampilkan" placeholder="Pilih monitor" />}
+            renderInput={(params) => (
+              <TextField {...params} label={t('Layanan yang ditampilkan')} placeholder={t('Pilih monitor')} />
+            )}
           />
 
           {form.monitors.length > 0 && (
@@ -292,7 +307,11 @@ function StatusPageDialog({ open, initial, monitors, onClose, onSaved }) {
                 const monitor = monitors.find((m) => m._id === sel.monitor);
                 return (
                   <ListItem key={sel.monitor} divider={idx < form.monitors.length - 1}>
-                    <ListItemText primary={monitor?.name} secondary="Nama publik (opsional)" sx={{ flex: '0 0 40%' }} />
+                    <ListItemText
+                      primary={monitor?.name}
+                      secondary={t('Nama publik (opsional)')}
+                      sx={{ flex: '0 0 40%' }}
+                    />
                     <TextField
                       size="small"
                       placeholder={monitor?.name}
@@ -314,9 +333,9 @@ function StatusPageDialog({ open, initial, monitors, onClose, onSaved }) {
 
           <Stack direction="row" alignItems="center" justifyContent="space-between">
             <Box>
-              <Typography variant="body2">Publikasikan</Typography>
+              <Typography variant="body2">{t('Publikasikan')}</Typography>
               <Typography variant="caption" color="text.secondary">
-                Jika nonaktif, halaman tidak dapat diakses publik.
+                {t('Jika nonaktif, halaman tidak dapat diakses publik.')}
               </Typography>
             </Box>
             <Switch checked={form.isPublished} onChange={(e) => setForm((f) => ({ ...f, isPublished: e.target.checked }))} />
@@ -325,10 +344,10 @@ function StatusPageDialog({ open, initial, monitors, onClose, onSaved }) {
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 2 }}>
         <Button onClick={onClose} color="inherit" disabled={saving}>
-          Batal
+          {t('Batal')}
         </Button>
         <Button onClick={handleSubmit} variant="contained" disabled={saving || !form.title.trim() || !form.slug.trim()}>
-          {isEdit ? 'Simpan Perubahan' : 'Buat Halaman'}
+          {isEdit ? t('Simpan Perubahan') : t('Buat Halaman')}
         </Button>
       </DialogActions>
     </Dialog>

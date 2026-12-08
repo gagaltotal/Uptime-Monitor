@@ -38,6 +38,7 @@ import {
   formatDate,
   lastNotifiedLabel,
 } from '../components/ssl/SslPieces';
+import { useLanguage } from '../context/LanguageContext.jsx';
 
 const REFRESH_INTERVAL_MS = 60 * 1000;
 
@@ -47,6 +48,7 @@ function sslTarget(ssl) {
 
 function SslRow({ ssl, onEdit, onDelete, onToggle, onCheck, checking }) {
   const navigate = useNavigate();
+  const { t, locale } = useLanguage();
   const [anchorEl, setAnchorEl] = useState(null);
   const openMenu = (event) => {
     event.stopPropagation();
@@ -77,7 +79,7 @@ function SslRow({ ssl, onEdit, onDelete, onToggle, onCheck, checking }) {
         px: { xs: 1.5, sm: 2 },
         py: 1.5,
         cursor: 'pointer',
-        borderBottom: (t) => `1px solid ${t.palette.surface.line}`,
+        borderBottom: (theme) => `1px solid ${theme.palette.surface.line}`,
         '&:last-of-type': { borderBottom: 'none' },
         '&:hover': { bgcolor: 'action.hover' },
       }}
@@ -96,7 +98,7 @@ function SslRow({ ssl, onEdit, onDelete, onToggle, onCheck, checking }) {
               color="error"
               variant="outlined"
               sx={{ height: 20, fontSize: '0.65rem' }}
-              label="INSIDEN"
+              label={t('INSIDEN')}
             />
           )}
         </Stack>
@@ -105,7 +107,7 @@ function SslRow({ ssl, onEdit, onDelete, onToggle, onCheck, checking }) {
           sx={{
             display: 'block',
             overflowWrap: 'anywhere',
-            fontFamily: (t) => t.typography.fontFamilyMono,
+            fontFamily: (theme) => theme.typography.fontFamilyMono,
             color: 'text.secondary',
           }}
         >
@@ -123,26 +125,26 @@ function SslRow({ ssl, onEdit, onDelete, onToggle, onCheck, checking }) {
 
       <Box sx={{ width: 160, display: { xs: 'none', lg: 'block' } }}>
         <Typography variant="caption" color="text.secondary" display="block">
-          Kedaluwarsa
+          {t('Kedaluwarsa')}
         </Typography>
-        <Typography variant="body2" sx={{ fontFamily: (t) => t.typography.fontFamilyMono }}>
-          {formatDate(ssl.expiresAt)}
+        <Typography variant="body2" sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono }}>
+          {formatDate(ssl.expiresAt, locale)}
         </Typography>
       </Box>
 
       <Box sx={{ width: 110, display: { xs: 'none', lg: 'block' } }}>
         <Typography variant="caption" color="text.secondary" display="block">
-          Sisa
+          {t('Sisa')}
         </Typography>
         <DaysLeft days={ssl.daysRemaining} />
       </Box>
 
       <Box sx={{ width: 150, display: { xs: 'none', lg: 'block' } }}>
         <Typography variant="caption" color="text.secondary" display="block">
-          Terakhir dinotifikasi
+          {t('Terakhir dinotifikasi')}
         </Typography>
-        <Typography variant="body2" sx={{ fontFamily: (t) => t.typography.fontFamilyMono }}>
-          {lastNotifiedLabel(ssl.lastNotifiedAt)}
+        <Typography variant="body2" sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono }}>
+          {lastNotifiedLabel(ssl.lastNotifiedAt, t)}
         </Typography>
       </Box>
 
@@ -151,7 +153,7 @@ function SslRow({ ssl, onEdit, onDelete, onToggle, onCheck, checking }) {
       </Box>
 
       <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0, ml: 'auto' }}>
-        <Tooltip title="Periksa sekarang">
+        <Tooltip title={t('Periksa sekarang')}>
           <span>
             <IconButton
               size="small"
@@ -166,7 +168,7 @@ function SslRow({ ssl, onEdit, onDelete, onToggle, onCheck, checking }) {
           </span>
         </Tooltip>
 
-        <IconButton size="small" aria-label={`Menu tindakan ${ssl.name}`} onClick={openMenu}>
+        <IconButton size="small" aria-label={t('Menu tindakan {name}', { name: ssl.name })} onClick={openMenu}>
           <MoreVertRoundedIcon fontSize="small" />
         </IconButton>
       </Box>
@@ -182,30 +184,30 @@ function SslRow({ ssl, onEdit, onDelete, onToggle, onCheck, checking }) {
       >
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="caption" color="text.secondary" display="block">
-            Kedaluwarsa
+            {t('Kedaluwarsa')}
           </Typography>
-          <Typography variant="body2" sx={{ overflowWrap: 'anywhere', fontFamily: (t) => t.typography.fontFamilyMono }}>
-            {formatDate(ssl.expiresAt)}
+          <Typography variant="body2" sx={{ overflowWrap: 'anywhere', fontFamily: (theme) => theme.typography.fontFamilyMono }}>
+            {formatDate(ssl.expiresAt, locale)}
           </Typography>
         </Box>
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="caption" color="text.secondary" display="block">
-            Sisa
+            {t('Sisa')}
           </Typography>
           <DaysLeft days={ssl.daysRemaining} />
         </Box>
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="caption" color="text.secondary" display="block">
-            Status
+            {t('Status')}
           </Typography>
           <SslStatusChip status={ssl.status} isActive={ssl.isActive} />
         </Box>
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="caption" color="text.secondary" display="block">
-            Terakhir dinotifikasi
+            {t('Terakhir dinotifikasi')}
           </Typography>
-          <Typography variant="body2" sx={{ overflowWrap: 'anywhere', fontFamily: (t) => t.typography.fontFamilyMono }}>
-            {lastNotifiedLabel(ssl.lastNotifiedAt)}
+          <Typography variant="body2" sx={{ overflowWrap: 'anywhere', fontFamily: (theme) => theme.typography.fontFamilyMono }}>
+            {lastNotifiedLabel(ssl.lastNotifiedAt, t)}
           </Typography>
         </Box>
       </Box>
@@ -220,7 +222,7 @@ function SslRow({ ssl, onEdit, onDelete, onToggle, onCheck, checking }) {
           <ListItemIcon>
             {ssl.isActive ? <PauseRoundedIcon fontSize="small" /> : <PlayArrowRoundedIcon fontSize="small" />}
           </ListItemIcon>
-          <ListItemText>{ssl.isActive ? 'Nonaktifkan' : 'Aktifkan'}</ListItemText>
+          <ListItemText>{ssl.isActive ? t('Nonaktifkan') : t('Aktifkan')}</ListItemText>
         </MenuItem>
         <MenuItem
           onClick={(event) => {
@@ -232,7 +234,7 @@ function SslRow({ ssl, onEdit, onDelete, onToggle, onCheck, checking }) {
           <ListItemIcon>
             <EditRoundedIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText>Ubah</ListItemText>
+          <ListItemText>{t('Ubah')}</ListItemText>
         </MenuItem>
         <MenuItem
           onClick={(event) => {
@@ -245,7 +247,7 @@ function SslRow({ ssl, onEdit, onDelete, onToggle, onCheck, checking }) {
           <ListItemIcon>
             <DeleteRoundedIcon fontSize="small" color="error" />
           </ListItemIcon>
-          <ListItemText>Hapus</ListItemText>
+          <ListItemText>{t('Hapus')}</ListItemText>
         </MenuItem>
       </Menu>
     </Box>
@@ -254,6 +256,7 @@ function SslRow({ ssl, onEdit, onDelete, onToggle, onCheck, checking }) {
 
 export default function SslMonitors() {
   const { enqueueSnackbar } = useSnackbar();
+  const { t } = useLanguage();
   const [monitors, setMonitors] = useState(null);
   const [search, setSearch] = useState('');
   const [formOpen, setFormOpen] = useState(false);
@@ -267,11 +270,11 @@ export default function SslMonitors() {
         const res = await api.get('/ssl');
         setMonitors(res.data.monitors || []);
       } catch {
-        if (!silent) enqueueSnackbar('Gagal memuat daftar monitor SSL.', { variant: 'error' });
+        if (!silent) enqueueSnackbar(t('Gagal memuat daftar monitor SSL.'), { variant: 'error' });
         setMonitors((prev) => prev ?? []);
       }
     },
-    [enqueueSnackbar]
+    [enqueueSnackbar, t]
   );
 
   useEffect(() => {
@@ -317,12 +320,12 @@ export default function SslMonitors() {
       const res = await api.put(`/ssl/${editing._id}`, payload);
       const updated = res.data.monitor;
       setMonitors((prev) => prev.map((m) => (m._id === updated._id ? { ...m, ...updated } : m)));
-      enqueueSnackbar('Monitor SSL diperbarui.', { variant: 'success' });
+      enqueueSnackbar(t('Monitor SSL diperbarui.'), { variant: 'success' });
     } else {
       const res = await api.post('/ssl', payload);
       const created = res.data.monitor;
       setMonitors((prev) => [created, ...(prev || [])]);
-      enqueueSnackbar('Monitor SSL ditambahkan.', { variant: 'success' });
+      enqueueSnackbar(t('Monitor SSL ditambahkan.'), { variant: 'success' });
     }
     setFormOpen(false);
     setEditing(null);
@@ -334,7 +337,7 @@ export default function SslMonitors() {
       const updated = res.data.monitor;
       setMonitors((prev) => prev.map((m) => (m._id === updated._id ? { ...m, ...updated } : m)));
     } catch {
-      enqueueSnackbar('Gagal mengubah status monitor SSL.', { variant: 'error' });
+      enqueueSnackbar(t('Gagal mengubah status monitor SSL.'), { variant: 'error' });
     }
   };
 
@@ -344,9 +347,9 @@ export default function SslMonitors() {
       const res = await api.post(`/ssl/${ssl._id}/check`);
       const updated = res.data.monitor;
       setMonitors((prev) => prev.map((m) => (m._id === updated._id ? { ...m, ...updated } : m)));
-      enqueueSnackbar('Pengecekan selesai.', { variant: 'success' });
+      enqueueSnackbar(t('Pengecekan selesai.'), { variant: 'success' });
     } catch {
-      enqueueSnackbar('Gagal memeriksa sertifikat.', { variant: 'error' });
+      enqueueSnackbar(t('Gagal memeriksa sertifikat.'), { variant: 'error' });
     } finally {
       setCheckingId(null);
     }
@@ -357,9 +360,9 @@ export default function SslMonitors() {
     try {
       await api.delete(`/ssl/${deleteTarget._id}`);
       setMonitors((prev) => prev.filter((m) => m._id !== deleteTarget._id));
-      enqueueSnackbar('Monitor SSL dihapus.', { variant: 'success' });
+      enqueueSnackbar(t('Monitor SSL dihapus.'), { variant: 'success' });
     } catch {
-      enqueueSnackbar('Gagal menghapus monitor SSL.', { variant: 'error' });
+      enqueueSnackbar(t('Gagal menghapus monitor SSL.'), { variant: 'error' });
     } finally {
       setDeleteTarget(null);
     }
@@ -375,9 +378,11 @@ export default function SslMonitors() {
         sx={{ mb: 3 }}
       >
         <Box>
-          <Typography variant="h3">SSL &amp; Domain</Typography>
+          <Typography variant="h3">{t('SSL & Domain')}</Typography>
           <Typography variant="body2" color="text.secondary">
-            Pantau masa berlaku sertifikat SSL/TLS: domain, penerbit, tanggal kedaluwarsa, dan sisa hari.
+            {t(
+              'Pantau masa berlaku sertifikat SSL/TLS: domain, penerbit, tanggal kedaluwarsa, dan sisa hari.',
+            )}
           </Typography>
         </Box>
         <Button
@@ -388,40 +393,40 @@ export default function SslMonitors() {
             setFormOpen(true);
           }}
         >
-          Tambah Monitor
+          {t('Tambah Monitor')}
         </Button>
       </Stack>
 
       <Stack direction="row" spacing={3} sx={{ mb: 2, flexWrap: 'wrap', rowGap: 1.5 }}>
         <Box>
           <Typography variant="caption" color="text.secondary">
-            Total
+            {t('Total')}
           </Typography>
-          <Typography variant="h6" sx={{ fontFamily: (t) => t.typography.fontFamilyMono }}>
+          <Typography variant="h6" sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono }}>
             {summary.total}
           </Typography>
         </Box>
         <Box>
           <Typography variant="caption" color="text.secondary">
-            Valid
+            {t('Valid')}
           </Typography>
-          <Typography variant="h6" sx={{ fontFamily: (t) => t.typography.fontFamilyMono, color: 'status.up' }}>
+          <Typography variant="h6" sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, color: 'status.up' }}>
             {summary.valid}
           </Typography>
         </Box>
         <Box>
           <Typography variant="caption" color="text.secondary">
-            Segera Expired
+            {t('Segera Expired')}
           </Typography>
-          <Typography variant="h6" sx={{ fontFamily: (t) => t.typography.fontFamilyMono, color: 'warning.main' }}>
+          <Typography variant="h6" sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, color: 'warning.main' }}>
             {summary.expiring}
           </Typography>
         </Box>
         <Box>
           <Typography variant="caption" color="text.secondary">
-            Kedaluwarsa / Gagal
+            {t('Kedaluwarsa / Gagal')}
           </Typography>
-          <Typography variant="h6" sx={{ fontFamily: (t) => t.typography.fontFamilyMono, color: 'status.down' }}>
+          <Typography variant="h6" sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, color: 'status.down' }}>
             {summary.expired}
           </Typography>
         </Box>
@@ -430,7 +435,7 @@ export default function SslMonitors() {
       <TextField
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        placeholder="Cari domain, nama, atau penerbit..."
+        placeholder={t('Cari domain, nama, atau penerbit...')}
         size="small"
         fullWidth
         sx={{ mb: 2 }}
@@ -453,8 +458,8 @@ export default function SslMonitors() {
             <VerifiedUserRoundedIcon sx={{ fontSize: 40, color: 'text.disabled', mb: 1 }} />
             <Typography color="text.secondary">
               {monitors.length === 0
-                ? 'Belum ada monitor SSL. Tambahkan domain untuk mulai memantau sertifikatnya.'
-                : 'Tidak ada monitor SSL yang cocok dengan pencarian.'}
+                ? t('Belum ada monitor SSL. Tambahkan domain untuk mulai memantau sertifikatnya.')
+                : t('Tidak ada monitor SSL yang cocok dengan pencarian.')}
             </Typography>
           </Box>
         ) : (
@@ -476,8 +481,9 @@ export default function SslMonitors() {
       </Paper>
 
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
-        Sisa hari ditampilkan hijau bila masih jauh, kuning saat masuk ambang peringatan, dan merah
-        saat ≤ 7 hari atau sudah kedaluwarsa.
+        {t(
+          'Sisa hari ditampilkan hijau bila masih jauh, kuning saat masuk ambang peringatan, dan merah saat ≤ 7 hari atau sudah kedaluwarsa.',
+        )}
       </Typography>
 
       <SslMonitorFormDialog
@@ -492,9 +498,11 @@ export default function SslMonitors() {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title="Hapus Monitor SSL"
-        description={`Hapus monitor SSL "${deleteTarget?.name || ''}"? Semua riwayat insiden terkait akan dihapus.`}
-        confirmLabel="Hapus"
+        title={t('Hapus Monitor SSL')}
+        description={t('Hapus monitor SSL "{name}"? Semua riwayat insiden terkait akan dihapus.', {
+          name: deleteTarget?.name || '',
+        })}
+        confirmLabel={t('Hapus')}
         destructive
         onConfirm={handleDelete}
         onClose={() => setDeleteTarget(null)}

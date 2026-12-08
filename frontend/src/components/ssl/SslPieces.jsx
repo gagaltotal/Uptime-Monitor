@@ -3,6 +3,7 @@ import VerifiedRoundedIcon from '@mui/icons-material/VerifiedRounded';
 import GppMaybeRoundedIcon from '@mui/icons-material/GppMaybeRounded';
 import ErrorRoundedIcon from '@mui/icons-material/ErrorRounded';
 import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 // Central definition of every SSL/Domain status the backend can emit
 // (see utils/helpers.computeSslStatus + sslEngine). Keeping labels/colors in
@@ -22,15 +23,16 @@ export function sslStatusMeta(status) {
 // A coloured pill for the certificate status, matching the flat, instrument
 // look of the rest of the dashboard.
 export function SslStatusChip({ status, isActive = true, size = 'small' }) {
+  const { t } = useLanguage();
   if (!isActive) {
     return (
       <Chip
         size={size}
-        label="DIJEDA"
+        label={t('DIJEDA')}
         sx={{
           bgcolor: 'action.disabledBackground',
           color: 'text.secondary',
-          fontFamily: (t) => t.typography.fontFamilyMono,
+          fontFamily: (theme) => theme.typography.fontFamilyMono,
         }}
       />
     );
@@ -39,10 +41,10 @@ export function SslStatusChip({ status, isActive = true, size = 'small' }) {
   return (
     <Chip
       size={size}
-      label={meta.label}
+      label={t(meta.label)}
       color={meta.color}
       variant={status === 'pending' ? 'outlined' : 'filled'}
-      sx={{ fontFamily: (t) => t.typography.fontFamilyMono, letterSpacing: '0.02em' }}
+      sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, letterSpacing: '0.02em' }}
     />
   );
 }
@@ -83,6 +85,7 @@ export function daysLeftColor(theme, days) {
 }
 
 export function DaysLeft({ days }) {
+  const { t } = useLanguage();
   if (days == null) {
     return (
       <Typography variant="body2" color="text.secondary">
@@ -91,13 +94,15 @@ export function DaysLeft({ days }) {
     );
   }
   const overdue = days < 0;
-  const label = overdue ? `${Math.abs(days)} hari lalu` : `${days} hari`;
+  const label = overdue
+    ? t('{n} hari lalu', { n: Math.abs(days) })
+    : t('{n} hari', { n: days });
   return (
     <Typography
       variant="body2"
-      sx={(t) => ({
-        fontFamily: t.typography.fontFamilyMono,
-        color: daysLeftColor(t, days),
+      sx={(theme) => ({
+        fontFamily: theme.typography.fontFamilyMono,
+        color: daysLeftColor(theme, days),
         fontWeight: 600,
       })}
     >
@@ -106,27 +111,28 @@ export function DaysLeft({ days }) {
   );
 }
 
-export function formatDateTime(value) {
+export function formatDateTime(value, locale = 'id-ID') {
   if (!value) return '—';
-  return new Date(value).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+  return new Date(value).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-export function formatDate(value) {
+export function formatDate(value, locale = 'id-ID') {
   if (!value) return '—';
-  return new Date(value).toLocaleDateString('id-ID', { dateStyle: 'medium' });
+  return new Date(value).toLocaleDateString(locale, { dateStyle: 'medium' });
 }
 
-export function lastNotifiedLabel(value) {
-  if (!value) return 'Belum pernah';
+export function lastNotifiedLabel(value, t) {
+  const translate = typeof t === 'function' ? t : (value) => value;
+  if (!value) return translate('Belum pernah');
   const diff = Date.now() - new Date(value).getTime();
   const seconds = Math.max(0, Math.floor(diff / 1000));
-  if (seconds < 60) return `${seconds} detik lalu`;
+  if (seconds < 60) return translate('{n} detik lalu', { n: seconds });
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} menit lalu`;
+  if (minutes < 60) return translate('{n} menit lalu', { n: minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} jam lalu`;
+  if (hours < 24) return translate('{n} jam lalu', { n: hours });
   const days = Math.floor(hours / 24);
-  return `${days} hari lalu`;
+  return translate('{n} hari lalu', { n: days });
 }
 
 // Icon + label combo for the certificate card header.

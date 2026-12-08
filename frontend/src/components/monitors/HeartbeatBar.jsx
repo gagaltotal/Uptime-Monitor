@@ -1,7 +1,8 @@
 import { Box, Tooltip } from '@mui/material';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
-function formatTime(iso) {
-  return new Date(iso).toLocaleString('id-ID', {
+function formatTime(iso, locale) {
+  return new Date(iso).toLocaleString(locale, {
     day: '2-digit',
     month: 'short',
     hour: '2-digit',
@@ -14,6 +15,7 @@ function barColor(theme, status) {
 }
 
 export default function HeartbeatBar({ heartbeats = [], maxBars = 40, height = 28 }) {
+  const { locale, t } = useLanguage();
   const trimmed = heartbeats.slice(-maxBars);
   const placeholders = Math.max(maxBars - trimmed.length, 0);
 
@@ -31,8 +33,8 @@ export default function HeartbeatBar({ heartbeats = [], maxBars = 40, height = 2
           arrow
           title={
             <Box sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, fontSize: '0.7rem', lineHeight: 1.6 }}>
-              <div>{formatTime(hb.checkedAt)}</div>
-              <div>{hb.status === 'up' ? `${hb.responseTime ?? '-'} ms` : hb.message || 'Down'}</div>
+              <div>{formatTime(hb.checkedAt, locale)}</div>
+              <div>{hb.status === 'up' ? `${hb.responseTime ?? '-'} ms` : hb.message || t('Down')}</div>
             </Box>
           }
         >

@@ -48,6 +48,7 @@ Aplikasi pemantauan server & situs web **self-hosted** — alternatif open-sourc
 - **Panduan instalasi Agent di dashboard** — langkah instalasi lengkap dan tombol unduh file agent langsung dari menu Agent.
 - **Cetak laporan insiden PDF** — laporan insiden yang rapi (format A4) dapat dicetak atau disimpan sebagai PDF dari menu Insiden.
 - **Footer dinamis** — hak cipta dan rentang tahun diperbarui otomatis, dan tampilannya responsif di perangkat mobile.
+- **Antarmuka dua bahasa (Indonesia ⇄ English)** — seluruh halaman, dialog, dan pesan aplikasi dapat diganti ke Bahasa Inggris lewat pemilih bahasa yang berada tepat di samping tombol tema gelap/terang (di sidebar desktop maupun toolbar mobile). Pilihan bahasa disimpan otomatis di browser. Lihat bagian [Bahasa & Tema](#bahasa--tema).
 - Dikemas penuh dengan **Docker Compose** — satu perintah untuk menjalankan semuanya.
 
 ## Teknologi
@@ -318,6 +319,48 @@ Tersedia tombol **muat ulang** (ikon ↻) untuk meminta soal baru. Setelah login
 
 **Captcha gagal dimuat.** Pastikan `CORS_ORIGIN` sudah benar dan backend dapat diakses. Bila endpoint `/api/auth/captcha` terhalang (mis. oleh proxy/nginx yang memblokir cookie), cookie pengikat tidak akan ter-set dan verifikasi akan selalu gagal.
 
+## Bahasa & Tema
+
+Dashboard dapat dipakai dalam **dua bahasa** — Bahasa Indonesia (default) dan **English** — serta dua mode tampilan: **gelap** dan **terang**.
+
+### Pemilih Bahasa
+
+Pemilih bahasa berada **tepat di samping tombol tema** (ikon bulan/matahari):
+
+- **Desktop** — di baris paling bawah sidebar, bersebelahan dengan indikator status *Real-time* dan tombol tema.
+- **Mobile** — di toolbar atas, di sisi kanan (bersama tombol tema).
+
+Klik ikon globe untuk membuka daftar bahasa, lalu pilih **Indonesia** atau **English** (bahasa aktif ditandai centang). Perubahan langsung berlaku tanpa perlu me-refresh halaman, dan pilihan Anda disimpan di `localStorage` browser sehingga tetap terpakai pada kunjungan berikutnya.
+
+### Cakupan Terjemahan
+
+Seluruh teks antarmuka ikut berganti bahasa, meliputi:
+
+- navigasi & kerangka aplikasi (sidebar, footer, dialog konfirmasi, paginasi);
+- halaman **Login** & **Setup** (termasuk soal captcha matematika);
+- **Dashboard**, detail monitor, grafik, dan bar heartbeat;
+- **Insiden** beserta laporan cetak/PDF-nya;
+- **SSL & Domain** (daftar, form, detail) dan seluruh label statusnya;
+- halaman status (pengelolaan) serta **halaman status publik** yang dilihat pengunjung;
+- menu **Agent** (daftar, form, dialog token, panduan instalasi) dan **detail Agent** (metrik, penyimpanan, status service, Docker/Kubernetes/Proxmox, log);
+- **Pengaturan** — tab Notifikasi, Akun, dan Pengguna, termasuk seluruh dialog dan tooltip.
+
+Format tanggal & waktu juga mengikuti bahasa yang dipilih (`id-ID` atau `en-US`).
+
+### Mode Gelap / Terang
+
+Tombol di samping pemilih bahasa mengganti tampilan antara mode gelap dan terang. Sama seperti bahasa, pilihan ini disimpan di browser dan berlaku di seluruh halaman.
+
+### Catatan Teknis
+
+Penerjemahan tidak memakai pustaka pihak ketiga — lapisan i18n dibuat sendiri dengan gaya *gettext*:
+
+- `frontend/src/i18n/translations.js` — kamus Indonesia → English. **Teks Indonesia dipakai sebagai kunci**, sehingga tidak ada file terjemahan kedua yang perlu disinkronkan dan string yang belum diterjemahkan otomatis tampil apa adanya (fallback ke Bahasa Indonesia — tidak pernah muncul kunci mentah di layar).
+- `frontend/src/context/LanguageContext.jsx` — `LanguageProvider` + hook `useLanguage()` (menyediakan `t()`, `lang`, `locale`, `setLang`) yang dipasang di `main.jsx` membungkus seluruh aplikasi.
+- Mendukung interpolasi variabel (`t('Insiden: {n}', { n })`) dan bentuk jamak.
+
+Menambah bahasa baru cukup dengan menyediakan satu objek kamus dan satu entri di daftar `LANGUAGES`; halaman lain tidak perlu diubah.
+
 ## Struktur Proyek
 
 ```
@@ -339,7 +382,8 @@ uptime-monitor/
     └── src/
         ├── pages/          # Dashboard, Detail Monitor, Insiden, Halaman Status, Agent, SSL & Domain, dst.
         ├── components/     # Komponen UI (baris monitor, grafik, form, SSL, dsb.)
-        └── context/        # Autentikasi & koneksi real-time
+        ├── i18n/           # Kamus terjemahan Indonesia ⇄ English
+        └── context/        # Autentikasi, koneksi real-time, & bahasa (i18n)
 ```
 
 ## Menjalankan untuk Pengembangan (tanpa Docker)

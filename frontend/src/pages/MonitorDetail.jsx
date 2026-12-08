@@ -26,6 +26,7 @@ import HeartbeatBar from '../components/monitors/HeartbeatBar';
 import ResponseTimeChart from '../components/charts/ResponseTimeChart';
 import MonitorFormDialog from '../components/monitors/MonitorFormDialog';
 import ConfirmDialog from '../components/common/ConfirmDialog';
+import { useLanguage } from '../context/LanguageContext.jsx';
 
 const RANGES = [
   { value: '24h', label: '24 Jam' },
@@ -44,6 +45,7 @@ export default function MonitorDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { enqueueSnackbar } = useSnackbar();
+  const { t, locale } = useLanguage();
 
   const [monitor, setMonitor] = useState(null);
   const [stats, setStats] = useState(null);
@@ -65,7 +67,7 @@ export default function MonitorDetail() {
   }, [id]);
 
   useEffect(() => {
-    loadAll().catch(() => enqueueSnackbar('Gagal memuat detail monitor.', { variant: 'error' }));
+    loadAll().catch(() => enqueueSnackbar(t('Gagal memuat detail monitor.'), { variant: 'error' }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -102,12 +104,12 @@ export default function MonitorDetail() {
     const { data } = await api.put(`/monitors/${id}`, payload);
     setMonitor(data.monitor);
     setEditOpen(false);
-    enqueueSnackbar('Monitor berhasil diperbarui.', { variant: 'success' });
+    enqueueSnackbar(t('Monitor berhasil diperbarui.'), { variant: 'success' });
   };
 
   const handleDelete = async () => {
     await api.delete(`/monitors/${id}`);
-    enqueueSnackbar('Monitor dihapus.', { variant: 'success' });
+    enqueueSnackbar(t('Monitor dihapus.'), { variant: 'success' });
     navigate('/', { replace: true });
   };
 
@@ -121,7 +123,7 @@ export default function MonitorDetail() {
   if (!monitor || !stats) {
     return (
       <Box sx={{ p: 8, textAlign: 'center' }}>
-        <Typography color="text.secondary">Memuat…</Typography>
+        <Typography color="text.secondary">{t('Memuat…')}</Typography>
       </Box>
     );
   }
@@ -129,7 +131,7 @@ export default function MonitorDetail() {
   return (
     <Box>
       <Button startIcon={<ArrowBackRoundedIcon />} onClick={() => navigate(-1)} color="inherit" sx={{ mb: 2, ml: -1 }}>
-        Kembali
+        {t('Kembali')}
       </Button>
 
       <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'flex-start' }} spacing={2} sx={{ mb: 3 }}>
@@ -139,19 +141,19 @@ export default function MonitorDetail() {
             <StatusBadge status={monitor.currentStatus} isActive={monitor.isActive} />
           </Stack>
           <Typography
-            sx={{ fontFamily: (t) => t.typography.fontFamilyMono, color: 'text.secondary', mt: 0.5, wordBreak: 'break-all' }}
+            sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, color: 'text.secondary', mt: 0.5, wordBreak: 'break-all' }}
           >
             {targetLabel(monitor)}
           </Typography>
         </Box>
         <Stack direction="row" spacing={1}>
-          <IconButton onClick={handleToggle} title={monitor.isActive ? 'Jeda' : 'Lanjutkan'}>
+          <IconButton onClick={handleToggle} title={monitor.isActive ? t('Jeda') : t('Lanjutkan')}>
             {monitor.isActive ? <PauseRoundedIcon /> : <PlayArrowRoundedIcon />}
           </IconButton>
-          <IconButton onClick={() => setEditOpen(true)} title="Edit">
+          <IconButton onClick={() => setEditOpen(true)} title={t('Edit')}>
             <EditRoundedIcon />
           </IconButton>
-          <IconButton onClick={() => setDeleteOpen(true)} title="Hapus" color="error">
+          <IconButton onClick={() => setDeleteOpen(true)} title={t('Hapus')} color="error">
             <DeleteRoundedIcon />
           </IconButton>
         </Stack>
@@ -161,12 +163,12 @@ export default function MonitorDetail() {
         {RANGES.map(({ value, label }) => (
           <StatCard
             key={value}
-            label={`Uptime ${label}`}
+            label={t('Uptime {label}', { label: t(label) })}
             value={stats[value].uptimePercent != null ? `${stats[value].uptimePercent}%` : '—'}
             color={(theme) => uptimeColor(theme, stats[value].uptimePercent)}
           />
         ))}
-        <StatCard label="Rata-rata Respons (24 Jam)" value={stats['24h'].avgResponseTime != null ? `${stats['24h'].avgResponseTime} ms` : '—'} />
+        <StatCard label={t('Rata-rata Respons (24 Jam)')} value={stats['24h'].avgResponseTime != null ? `${stats['24h'].avgResponseTime} ms` : '—'} />
       </Stack>
 
       {monitor.type === 'http' && monitor.url?.startsWith('https://') && (
@@ -178,25 +180,28 @@ export default function MonitorDetail() {
           )}
           <Box sx={{ flex: 1 }}>
             <Typography variant="body2" fontWeight={600}>
-              Sertifikat SSL
+              {t('Sertifikat SSL')}
             </Typography>
             <Typography variant="body2" color="text.secondary">
               {sslBadge
-                ? `Kedaluwarsa ${sslBadge.expiresAt.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} (${sslBadge.days} hari lagi)`
-                : 'Belum ada data — akan diperiksa pada pengecekan berikutnya.'}
+                ? t('Kedaluwarsa {date} ({n} hari lagi)', {
+                    date: sslBadge.expiresAt.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' }),
+                    n: sslBadge.days,
+                  })
+                : t('Belum ada data — akan diperiksa pada pengecekan berikutnya.')}
             </Typography>
           </Box>
-          {sslBadge?.isWarn && <Chip size="small" color="warning" label="Segera kedaluwarsa" />}
+          {sslBadge?.isWarn && <Chip size="small" color="warning" label={t('Segera kedaluwarsa')} />}
         </Paper>
       )}
 
       <Paper variant="outlined" sx={{ p: 2.5, mb: 3 }}>
         <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
-          <Typography variant="h6">Waktu Respons</Typography>
+          <Typography variant="h6">{t('Waktu Respons')}</Typography>
           <ToggleButtonGroup size="small" exclusive value={range} onChange={(e, v) => v && setRange(v)}>
             {RANGES.map((r) => (
               <ToggleButton key={r.value} value={r.value}>
-                {r.label}
+                {t(r.label)}
               </ToggleButton>
             ))}
           </ToggleButtonGroup>
@@ -206,18 +211,18 @@ export default function MonitorDetail() {
 
       <Paper variant="outlined" sx={{ p: 2.5, mb: 3 }}>
         <Typography variant="h6" sx={{ mb: 2 }}>
-          Riwayat Pengecekan
+          {t('Riwayat Pengecekan')}
         </Typography>
         <HeartbeatBar heartbeats={heartbeats} maxBars={80} height={40} />
       </Paper>
 
       <Paper variant="outlined" sx={{ p: 2.5 }}>
         <Typography variant="h6" sx={{ mb: 1 }}>
-          Riwayat Insiden
+          {t('Riwayat Insiden')}
         </Typography>
         {incidents.length === 0 ? (
           <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
-            Belum pernah ada insiden pada monitor ini. 🎉
+            {t('Belum pernah ada insiden pada monitor ini. 🎉')}
           </Typography>
         ) : (
           incidents.map((incident) => <IncidentRow key={incident._id} incident={incident} />)
@@ -227,9 +232,9 @@ export default function MonitorDetail() {
       <MonitorFormDialog open={editOpen} initialMonitor={monitor} onClose={() => setEditOpen(false)} onSubmit={handleUpdate} />
       <ConfirmDialog
         open={deleteOpen}
-        title="Hapus monitor ini?"
-        description={`"${monitor.name}" beserta seluruh riwayat dan insidennya akan dihapus permanen.`}
-        confirmLabel="Hapus"
+        title={t('Hapus monitor ini?')}
+        description={t('"{name}" beserta seluruh riwayat dan insidennya akan dihapus permanen.', { name: monitor.name })}
+        confirmLabel={t('Hapus')}
         destructive
         onConfirm={handleDelete}
         onClose={() => setDeleteOpen(false)}
@@ -244,7 +249,7 @@ function StatCard({ label, value, color }) {
       <Typography variant="caption" color="text.secondary">
         {label}
       </Typography>
-      <Typography sx={{ fontFamily: (t) => t.typography.fontFamilyMono, fontSize: '1.5rem', fontWeight: 700, color: color || 'text.primary' }}>
+      <Typography sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, fontSize: '1.5rem', fontWeight: 700, color: color || 'text.primary' }}>
         {value}
       </Typography>
     </Paper>
@@ -252,27 +257,28 @@ function StatCard({ label, value, color }) {
 }
 
 function IncidentRow({ incident }) {
+  const { t, locale } = useLanguage();
   const start = new Date(incident.startedAt);
   const durationLabel = incident.durationSeconds
     ? incident.durationSeconds >= 3600
-      ? `${(incident.durationSeconds / 3600).toFixed(1)} jam`
-      : `${Math.round(incident.durationSeconds / 60)} menit`
-    : 'Sedang berlangsung';
+      ? t('{n} jam', { n: (incident.durationSeconds / 3600).toFixed(1) })
+      : t('{n} menit', { n: Math.round(incident.durationSeconds / 60) })
+    : t('Sedang berlangsung');
 
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider', '&:last-of-type': { borderBottom: 'none' } }}>
       <Chip
         size="small"
-        label={incident.status === 'ongoing' ? 'BERLANGSUNG' : 'SELESAI'}
+        label={incident.status === 'ongoing' ? t('BERLANGSUNG') : t('SELESAI')}
         color={incident.status === 'ongoing' ? 'error' : 'default'}
-        sx={{ fontFamily: (t) => t.typography.fontFamilyMono }}
+        sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono }}
       />
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography variant="body2" noWrap>
-          {incident.cause || 'Tidak ada detail penyebab.'}
+          {incident.cause || t('Tidak ada detail penyebab.')}
         </Typography>
         <Typography variant="caption" color="text.secondary">
-          {start.toLocaleString('id-ID')} · Durasi: {durationLabel}
+          {start.toLocaleString(locale)} · {t('Durasi:')} {durationLabel}
         </Typography>
       </Box>
     </Box>

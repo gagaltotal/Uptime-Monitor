@@ -19,6 +19,7 @@ import '@fontsource/jetbrains-mono/500.css';
 
 import App from './App.jsx';
 import { getTheme } from './theme.js';
+import { LanguageProvider } from './context/LanguageContext.jsx';
 
 const STORAGE_KEY = 'uptime-monitor-color-mode';
 
@@ -52,14 +53,16 @@ function Root() {
 
   return (
     <ColorModeContext.Provider value={{ mode, toggle }}>
-      <ThemeProvider theme={theme}>
-        <CssBaseline />
-        <SnackbarProvider maxSnack={3} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
-          <BrowserRouter>
-            <App />
-          </BrowserRouter>
-        </SnackbarProvider>
-      </ThemeProvider>
+      <LanguageProvider>
+        <ThemeProvider theme={theme}>
+          <CssBaseline />
+          <SnackbarProvider maxSnack={3} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
+            <BrowserRouter>
+              <App />
+            </BrowserRouter>
+          </SnackbarProvider>
+        </ThemeProvider>
+      </LanguageProvider>
     </ColorModeContext.Provider>
   );
 }

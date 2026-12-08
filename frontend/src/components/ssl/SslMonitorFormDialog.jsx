@@ -17,6 +17,7 @@ import {
   useMediaQuery,
 } from '@mui/material';
 import api from '../../api/axios';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 // Certificates change slowly, so the sensible cadences are much longer than an
 // uptime check's. Sub-hour intervals are deliberately not offered.
@@ -60,6 +61,7 @@ const emptyForm = {
 };
 
 export default function SslMonitorFormDialog({ open, initialMonitor, onClose, onSubmit }) {
+  const { t } = useLanguage();
   const [form, setForm] = useState(emptyForm);
   const [tagInput, setTagInput] = useState('');
   const [channels, setChannels] = useState([]);
@@ -142,7 +144,7 @@ export default function SslMonitorFormDialog({ open, initialMonitor, onClose, on
         notificationChannels: form.notificationChannels,
       });
     } catch (err) {
-      setError(err.response?.data?.message || 'Gagal menyimpan monitor SSL.');
+      setError(err.response?.data?.message || t('Gagal menyimpan monitor SSL.'));
     } finally {
       setSaving(false);
     }
@@ -150,36 +152,36 @@ export default function SslMonitorFormDialog({ open, initialMonitor, onClose, on
 
   return (
     <Dialog open={open} onClose={saving ? undefined : onClose} maxWidth="md" fullWidth fullScreen={fullScreen}>
-      <DialogTitle>{isEdit ? 'Ubah Monitor SSL & Domain' : 'Tambah Monitor SSL & Domain'}</DialogTitle>
+      <DialogTitle>{isEdit ? t('Ubah Monitor SSL & Domain') : t('Tambah Monitor SSL & Domain')}</DialogTitle>
       <DialogContent dividers sx={{ px: { xs: 2, sm: 3 }, py: 2.5 }}>
         <Stack spacing={2.5}>
           {error && <Alert severity="error">{error}</Alert>}
           <TextField
-            label="Nama"
+            label={t('Nama')}
             value={form.name}
             onChange={set('name')}
             autoFocus
             fullWidth
             required
-            helperText="Nama untuk mengenali monitor ini, mis. “Website Perusahaan”."
+            helperText={t('Nama untuk mengenali monitor ini, mis. “Website Perusahaan”.')}
           />
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField
-              label="Domain / URL"
+              label={t('Domain / URL')}
               value={form.domain}
               onChange={set('domain')}
               fullWidth
               required
               placeholder="example.com atau https://example.com"
-              helperText="Boleh hostname, host:port, atau URL lengkap."
+              helperText={t('Boleh hostname, host:port, atau URL lengkap.')}
             />
             <TextField
               select
-              label="Port"
+              label={t('Port')}
               value={form.port}
               onChange={set('port')}
               sx={{ minWidth: { sm: 140 } }}
-              helperText="Default 443 untuk HTTPS."
+              helperText={t('Default 443 untuk HTTPS.')}
             >
               <MenuItem value={443}>443 (HTTPS)</MenuItem>
               <MenuItem value={8443}>8443</MenuItem>
@@ -191,44 +193,44 @@ export default function SslMonitorFormDialog({ open, initialMonitor, onClose, on
           </Stack>
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            <TextField select label="Interval pengecekan" value={form.interval} onChange={set('interval')} fullWidth>
+            <TextField select label={t('Interval pengecekan')} value={form.interval} onChange={set('interval')} fullWidth>
               {INTERVAL_OPTIONS.map((o) => (
                 <MenuItem key={o.value} value={o.value}>
-                  {o.label}
+                  {t(o.label)}
                 </MenuItem>
               ))}
             </TextField>
             <TextField
               select
-              label="Ambang peringatan"
+              label={t('Ambang peringatan')}
               value={form.alertThresholdDays}
               onChange={set('alertThresholdDays')}
               fullWidth
-              helperText="Notifikasi dikirim saat sisa hari ≤ nilai ini."
+              helperText={t('Notifikasi dikirim saat sisa hari ≤ nilai ini.')}
             >
               {THRESHOLD_OPTIONS.map((o) => (
                 <MenuItem key={o.value} value={o.value}>
-                  {o.label}
+                  {t(o.label)}
                 </MenuItem>
               ))}
             </TextField>
           </Stack>
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            <TextField select label="Timeout" value={form.timeout} onChange={set('timeout')} fullWidth>
+            <TextField select label={t('Timeout')} value={form.timeout} onChange={set('timeout')} fullWidth>
               {TIMEOUT_OPTIONS.map((o) => (
                 <MenuItem key={o.value} value={o.value}>
-                  {o.label}
+                  {t(o.label)}
                 </MenuItem>
               ))}
             </TextField>
             <TextField
               select
-              label="Percobaan ulang"
+              label={t('Percobaan ulang')}
               value={form.retries}
               onChange={set('retries')}
               fullWidth
-              helperText="Jumlah kegagalan berturut-turut sebelum dicatat sebagai error."
+              helperText={t('Jumlah kegagalan berturut-turut sebelum dicatat sebagai error.')}
             >
               {[0, 1, 2, 3, 5].map((v) => (
                 <MenuItem key={v} value={v}>
@@ -261,9 +263,9 @@ export default function SslMonitorFormDialog({ open, initialMonitor, onClose, on
             renderInput={(params) => (
               <TextField
                 {...params}
-                label="Tag (opsional)"
+                label={t('Tag (opsional)')}
                 placeholder={form.tags.length ? '' : 'Contoh: website, production'}
-                helperText="Tekan Enter atau koma untuk menambahkan tag."
+                helperText={t('Tekan Enter atau koma untuk menambahkan tag.')}
                 inputProps={{
                   ...params.inputProps,
                   onKeyDown: (event) => {
@@ -282,7 +284,7 @@ export default function SslMonitorFormDialog({ open, initialMonitor, onClose, on
 
           <FormControlLabel
             control={<Switch checked={form.isActive} onChange={set('isActive')} />}
-            label="Aktif"
+            label={t('Aktif')}
           />
 
           <Autocomplete
@@ -297,12 +299,13 @@ export default function SslMonitorFormDialog({ open, initialMonitor, onClose, on
               }))
             }
             renderInput={(params) => (
-              <TextField {...params} label="Kanal Notifikasi" placeholder="Pilih kanal" />
+              <TextField {...params} label={t('Kanal Notifikasi')} placeholder={t('Pilih kanal')} />
             )}
           />
           <Alert severity="info" sx={{ py: 0.5 }}>
-            Notifikasi dikirim saat sertifikat masuk ambang peringatan, saat kedaluwarsa, dan saat
-            kembali sehat. Pengingat diulang maksimal sekali per 24 jam.
+            {t(
+              'Notifikasi dikirim saat sertifikat masuk ambang peringatan, saat kedaluwarsa, dan saat kembali sehat. Pengingat diulang maksimal sekali per 24 jam.',
+            )}
           </Alert>
         </Stack>
       </DialogContent>
@@ -316,7 +319,7 @@ export default function SslMonitorFormDialog({ open, initialMonitor, onClose, on
         }}
       >
         <Button onClick={onClose} color="inherit" disabled={saving}>
-          Batal
+          {t('Batal')}
         </Button>
         <Button
           onClick={handleSubmit}
@@ -324,7 +327,7 @@ export default function SslMonitorFormDialog({ open, initialMonitor, onClose, on
           disabled={saving || !form.name.trim() || !form.domain.trim()}
           fullWidth={fullScreen}
         >
-          {isEdit ? 'Simpan Perubahan' : 'Tambah Monitor'}
+          {isEdit ? t('Simpan Perubahan') : t('Tambah Monitor')}
         </Button>
       </DialogActions>
     </Dialog>

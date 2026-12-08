@@ -1,4 +1,5 @@
 import { Box, Stack, Typography } from '@mui/material';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 // Nama pemilik hak cipta & tahun mulai proyek. Ubah di sini jika diperlukan.
 const COPYRIGHT_HOLDER = 'Uptime Monitor - Gagaltotal666';
@@ -10,6 +11,7 @@ function copyrightYears() {
 }
 
 export default function AppFooter() {
+  const { t } = useLanguage();
   return (
     <Box
       component="footer"
@@ -29,10 +31,10 @@ export default function AppFooter() {
         sx={{ maxWidth: 1400, mx: 'auto' }}
       >
         <Typography variant="caption" color="text.secondary" sx={{ wordBreak: 'break-word' }}>
-          © {copyrightYears()} {COPYRIGHT_HOLDER}. Hak cipta dilindungi.
+          © {copyrightYears()} {COPYRIGHT_HOLDER}. {t('Hak cipta dilindungi.')}
         </Typography>
         <Typography variant="caption" color="text.secondary">
-          Dilisensikan di bawah MIT License
+          {t('Dilisensikan di bawah MIT License')}
         </Typography>
       </Stack>
     </Box>

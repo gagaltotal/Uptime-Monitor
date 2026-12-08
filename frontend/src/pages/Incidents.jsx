@@ -27,6 +27,7 @@ import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { useNavigate } from 'react-router-dom';
 import { useSnackbar } from 'notistack';
 import api from '../api/axios';
+import { useLanguage } from '../context/LanguageContext.jsx';
 
 function targetLabel(monitor) {
   if (!monitor) return '';
@@ -35,10 +36,10 @@ function targetLabel(monitor) {
   return monitor.host;
 }
 
-function durationLabel(seconds) {
-  if (!seconds) return 'Sedang berlangsung';
-  if (seconds >= 3600) return `${(seconds / 3600).toFixed(1)} jam`;
-  return `${Math.round(seconds / 60)} menit`;
+function durationLabel(seconds, t) {
+  if (!seconds) return t('Sedang berlangsung');
+  if (seconds >= 3600) return t('{n} jam', { n: (seconds / 3600).toFixed(1) });
+  return t('{n} menit', { n: Math.round(seconds / 60) });
 }
 
 const STATUS_LABEL = { all: 'Semua', ongoing: 'Berlangsung', resolved: 'Selesai' };
@@ -74,9 +75,9 @@ function sslTargetLabel(ssl) {
   return ssl.port && ssl.port !== 443 ? `${ssl.domain}:${ssl.port}` : ssl.domain;
 }
 
-function daysLeftText(days) {
+function daysLeftText(days, t) {
   if (days === null || days === undefined) return '-';
-  return days < 0 ? `${Math.abs(days)} hari lalu` : `${days} hari`;
+  return days < 0 ? t('{n} hari lalu', { n: Math.abs(days) }) : t('{n} hari', { n: days });
 }
 
 const MONITOR_COLUMNS = '1.6fr 2fr 0.9fr 1.4fr 1fr';
@@ -88,27 +89,34 @@ function severityLabel(severity) {
 }
 
 function StatusChip({ status }) {
+  const { t } = useLanguage();
   return (
     <Chip
       size="small"
-      label={status === 'ongoing' ? 'BERLANGSUNG' : 'SELESAI'}
+      label={status === 'ongoing' ? t('BERLANGSUNG') : t('SELESAI')}
       color={status === 'ongoing' ? 'error' : 'default'}
-      sx={{ fontFamily: (t) => t.typography.fontFamilyMono, flexShrink: 0 }}
+      sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, flexShrink: 0 }}
     />
   );
 }
 
 function IncidentRow({ incident, source, onOpen }) {
+  const { t, locale } = useLanguage();
   const isAgent = source === 'agents';
   const isSsl = source === 'ssl';
   const target = isAgent ? incident.agent : isSsl ? incident.sslMonitor : incident.monitor;
   const columns = isAgent ? AGENT_COLUMNS : isSsl ? SSL_COLUMNS : MONITOR_COLUMNS;
   const targetText = isAgent ? agentTargetLabel(target) : isSsl ? sslTargetLabel(target) : targetLabel(target);
   const title =
-    target?.name || (isAgent ? 'Agent telah dihapus' : isSsl ? 'Monitor SSL telah dihapus' : 'Monitor telah dihapus');
-  const startedLabel = new Date(incident.startedAt).toLocaleString('id-ID');
+    target?.name ||
+    (isAgent
+      ? t('Agent telah dihapus')
+      : isSsl
+      ? t('Monitor SSL telah dihapus')
+      : t('Monitor telah dihapus'));
+  const startedLabel = new Date(incident.startedAt).toLocaleString(locale);
   const cause = incident.cause || '';
-  const expiresLabel = target?.expiresAt ? new Date(target.expiresAt).toLocaleDateString('id-ID') : '—';
+  const expiresLabel = target?.expiresAt ? new Date(target.expiresAt).toLocaleDateString(locale) : '—';
 
   return (
     <Box
@@ -155,7 +163,7 @@ function IncidentRow({ incident, source, onOpen }) {
         title={targetText || undefined}
         sx={{
           display: 'block',
-          fontFamily: (t) => t.typography.fontFamilyMono,
+          fontFamily: (theme) => theme.typography.fontFamilyMono,
           wordBreak: 'break-word',
           // Desktop: satu baris dengan ellipsis agar kolom tetap rapi.
           md: {
@@ -179,12 +187,12 @@ function IncidentRow({ incident, source, onOpen }) {
           <Chip
             size="small"
             variant="outlined"
-            label={SSL_INCIDENT_TYPE[incident.type] || incident.type}
+            label={t(SSL_INCIDENT_TYPE[incident.type] || incident.type)}
             color={incident.severity === 'critical' ? 'error' : 'warning'}
             sx={{ fontSize: '0.7rem' }}
           />
           <Typography variant="caption" color="text.secondary">
-            Kedaluwarsa {expiresLabel} · {daysLeftText(target?.daysRemaining)}
+            {t('Kedaluwarsa')} {expiresLabel} · {daysLeftText(target?.daysRemaining, t)}
           </Typography>
         </Stack>
       )}
@@ -210,7 +218,7 @@ function IncidentRow({ incident, source, onOpen }) {
         <Typography
           variant="body2"
           color="text.secondary"
-          sx={{ display: { xs: 'none', md: 'block' }, fontFamily: (t) => t.typography.fontFamilyMono }}
+          sx={{ display: { xs: 'none', md: 'block' }, fontFamily: (theme) => theme.typography.fontFamilyMono }}
         >
           {expiresLabel}
         </Typography>
@@ -220,9 +228,9 @@ function IncidentRow({ incident, source, onOpen }) {
       {isSsl && (
         <Typography
           variant="body2"
-          sx={{ display: { xs: 'none', md: 'block' }, fontFamily: (t) => t.typography.fontFamilyMono }}
+          sx={{ display: { xs: 'none', md: 'block' }, fontFamily: (theme) => theme.typography.fontFamilyMono }}
         >
-          {daysLeftText(target?.daysRemaining)}
+          {daysLeftText(target?.daysRemaining, t)}
         </Typography>
       )}
 
@@ -232,7 +240,7 @@ function IncidentRow({ incident, source, onOpen }) {
           <Chip
             size="small"
             variant="outlined"
-            label={AGENT_INCIDENT_TYPE[incident.type] || incident.type}
+            label={t(AGENT_INCIDENT_TYPE[incident.type] || incident.type)}
             color={incident.severity === 'critical' ? 'error' : 'warning'}
             sx={{ fontSize: '0.7rem' }}
           />
@@ -256,9 +264,9 @@ function IncidentRow({ incident, source, onOpen }) {
       <Box sx={{ display: { xs: 'none', md: 'block' } }}>
         <Chip
           size="small"
-          label={incident.status === 'ongoing' ? 'BERLANGSUNG' : 'SELESAI'}
+          label={incident.status === 'ongoing' ? t('BERLANGSUNG') : t('SELESAI')}
           color={incident.status === 'ongoing' ? 'error' : 'default'}
-          sx={{ fontFamily: (t) => t.typography.fontFamilyMono }}
+          sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono }}
         />
       </Box>
 
@@ -278,7 +286,7 @@ function IncidentRow({ incident, source, onOpen }) {
           color="text.secondary"
           sx={{ mt: { xs: 0.25, md: 0 }, whiteSpace: 'nowrap' }}
         >
-          Durasi: {durationLabel(incident.durationSeconds)}
+          {t('Durasi:')} {durationLabel(incident.durationSeconds, t)}
         </Typography>
       )}
 
@@ -316,6 +324,7 @@ const YEAR_RANGE = 10;
 export default function Incidents() {
   const { enqueueSnackbar } = useSnackbar();
   const navigate = useNavigate();
+  const { t, locale } = useLanguage();
   const currentYear = new Date().getFullYear();
   const years = Array.from({ length: YEAR_RANGE }, (_, i) => currentYear - i);
 
@@ -358,14 +367,14 @@ export default function Incidents() {
       const { data: res } = await api.get('/incidents/report', { params });
       setPrintMeta({
         source: printSource,
-        periodLabel: printMonth ? `${MONTHS[printMonth - 1]} ${printYear}` : `Tahun ${printYear}`,
+        periodLabel: printMonth ? `${MONTHS[printMonth - 1]} ${printYear}` : t('Tahun {year}', { year: printYear }),
         truncated: res.truncated,
       });
       setPrintData(res.incidents);
       setPrintRequest(true);
     } catch {
       setPrinting(false);
-      enqueueSnackbar('Gagal menyiapkan laporan.', { variant: 'error' });
+      enqueueSnackbar(t('Gagal menyiapkan laporan.'), { variant: 'error' });
     }
   };
 
@@ -404,7 +413,7 @@ export default function Incidents() {
       .get('/incidents', { params })
       .then((r) => active && setData(r.data))
       .catch(() => {
-        if (active) enqueueSnackbar('Gagal memuat daftar insiden.', { variant: 'error' });
+        if (active) enqueueSnackbar(t('Gagal memuat daftar insiden.'), { variant: 'error' });
       });
     return () => {
       active = false;
@@ -424,10 +433,10 @@ export default function Incidents() {
       >
         <Box>
           <Typography variant="h3" sx={{ mb: 0.5 }}>
-            Insiden
+            {t('Insiden')}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Seluruh riwayat downtime dari semua monitor dan insiden yang dilaporkan agent.
+            {t('Seluruh riwayat downtime dari semua monitor dan insiden yang dilaporkan agent.')}
           </Typography>
         </Box>
         <Button
@@ -440,7 +449,7 @@ export default function Incidents() {
           disabled={printing}
           sx={{ flexShrink: 0, width: { xs: '100%', sm: 'auto' } }}
         >
-          {printing ? 'Menyiapkan...' : 'Cetak Laporan PDF'}
+          {printing ? t('Menyiapkan...') : t('Cetak Laporan PDF')}
         </Button>
       </Stack>
 
@@ -460,7 +469,7 @@ export default function Incidents() {
           <TextField
             select
             size="small"
-            label="Jenis Insiden"
+            label={t('Jenis Insiden')}
             value={source}
             onChange={(e) => {
               setSource(e.target.value);
@@ -469,9 +478,11 @@ export default function Incidents() {
             }}
             sx={{ minWidth: { xs: '100%', sm: 220 } }}
           >
-            <MenuItem value="monitors">Insiden Monitor</MenuItem>
-            <MenuItem value="agents">Insiden Agent</MenuItem>
-            <MenuItem value="ssl">Insiden SSL &amp; Domain</MenuItem>
+            <MenuItem value="monitors">{t('Insiden Monitor')}</MenuItem>
+            <MenuItem value="agents">{t('Insiden Agent')}</MenuItem>
+            <MenuItem value="ssl">
+              {t('Insiden SSL & Domain')}
+            </MenuItem>
           </TextField>
 
           <ToggleButtonGroup
@@ -486,9 +497,9 @@ export default function Incidents() {
             }}
             sx={{ flexWrap: 'wrap' }}
           >
-            <ToggleButton value="all">Semua</ToggleButton>
-            <ToggleButton value="ongoing">Berlangsung</ToggleButton>
-            <ToggleButton value="resolved">Selesai</ToggleButton>
+            <ToggleButton value="all">{t('Semua')}</ToggleButton>
+            <ToggleButton value="ongoing">{t('Berlangsung')}</ToggleButton>
+            <ToggleButton value="resolved">{t('Selesai')}</ToggleButton>
           </ToggleButtonGroup>
         </Stack>
 
@@ -496,10 +507,10 @@ export default function Incidents() {
           size="small"
           placeholder={
             source === 'agents'
-              ? 'Cari agent, host, jenis...'
+              ? t('Cari agent, host, jenis...')
               : source === 'ssl'
-              ? 'Cari domain, penerbit...'
-              : 'Cari monitor, target...'
+              ? t('Cari domain, penerbit...')
+              : t('Cari monitor, target...')
           }
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -531,45 +542,45 @@ export default function Incidents() {
             }}
           >
             <Typography variant="caption" fontWeight={600} color="text.secondary">
-              {listSource === 'agents' ? 'Agent' : listSource === 'ssl' ? 'Monitor SSL' : 'Monitor'}
+              {listSource === 'agents' ? t('Agent') : listSource === 'ssl' ? t('Monitor SSL') : t('Monitor')}
             </Typography>
             <Typography variant="caption" fontWeight={600} color="text.secondary">
-              Target
+              {t('Target')}
             </Typography>
             {listSource === 'agents' && (
               <Typography variant="caption" fontWeight={600} color="text.secondary">
-                Jenis
+                {t('Jenis')}
               </Typography>
             )}
             {listSource === 'agents' && (
               <Typography variant="caption" fontWeight={600} color="text.secondary">
-                Tingkat
+                {t('Tingkat')}
               </Typography>
             )}
             {listSource === 'ssl' && (
               <Typography variant="caption" fontWeight={600} color="text.secondary">
-                Penerbit
+                {t('Penerbit')}
               </Typography>
             )}
             {listSource === 'ssl' && (
               <Typography variant="caption" fontWeight={600} color="text.secondary">
-                Kedaluwarsa
+                {t('Kedaluwarsa')}
               </Typography>
             )}
             {listSource === 'ssl' && (
               <Typography variant="caption" fontWeight={600} color="text.secondary">
-                Sisa Hari
+                {t('Sisa Hari')}
               </Typography>
             )}
             <Typography variant="caption" fontWeight={600} color="text.secondary">
-              Status
+              {t('Status')}
             </Typography>
             <Typography variant="caption" fontWeight={600} color="text.secondary">
-              Mulai
+              {t('Mulai')}
             </Typography>
             {listSource !== 'ssl' && (
               <Typography variant="caption" fontWeight={600} color="text.secondary">
-                Durasi
+                {t('Durasi')}
               </Typography>
             )}
           </Box>
@@ -577,13 +588,15 @@ export default function Incidents() {
 
         {!data ? (
           <Box sx={{ p: 6, textAlign: 'center' }}>
-            <Typography color="text.secondary">Memuat…</Typography>
+            <Typography color="text.secondary">{t('Memuat…')}</Typography>
           </Box>
         ) : data.incidents.length === 0 ? (
           <Box sx={{ p: { xs: 5, sm: 8 }, textAlign: 'center' }}>
             <ReportRoundedIcon sx={{ fontSize: 36, color: 'text.secondary', mb: 1 }} />
             <Typography color="text.secondary">
-              {query ? `Tidak ada insiden yang cocok dengan “${query}”.` : 'Tidak ada insiden untuk ditampilkan.'}
+              {query
+                ? t('Tidak ada insiden yang cocok dengan "{query}".', { query })
+                : t('Tidak ada insiden untuk ditampilkan.')}
             </Typography>
           </Box>
         ) : (
@@ -622,27 +635,27 @@ export default function Incidents() {
 
       {/* Dialog pilihan periode cetak */}
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} fullWidth maxWidth="xs">
-        <DialogTitle>Cetak Laporan Insiden</DialogTitle>
+        <DialogTitle>{t('Cetak Laporan Insiden')}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <FormControl fullWidth size="small">
-              <InputLabel id="print-source-label">Jenis Insiden</InputLabel>
+              <InputLabel id="print-source-label">{t('Jenis Insiden')}</InputLabel>
               <Select
                 labelId="print-source-label"
-                label="Jenis Insiden"
+                label={t('Jenis Insiden')}
                 value={printSource}
                 onChange={(e) => setPrintSource(e.target.value)}
               >
-                <MenuItem value="monitors">Insiden Monitor (seluruh downtime)</MenuItem>
-                <MenuItem value="agents">Insiden Agent</MenuItem>
-                <MenuItem value="ssl">Insiden SSL &amp; Domain</MenuItem>
+                <MenuItem value="monitors">{t('Insiden Monitor (seluruh downtime)')}</MenuItem>
+                <MenuItem value="agents">{t('Insiden Agent')}</MenuItem>
+                <MenuItem value="ssl">{t('Insiden SSL & Domain')}</MenuItem>
               </Select>
             </FormControl>
             <FormControl fullWidth size="small">
-              <InputLabel id="print-year-label">Tahun</InputLabel>
+              <InputLabel id="print-year-label">{t('Tahun')}</InputLabel>
               <Select
                 labelId="print-year-label"
-                label="Tahun"
+                label={t('Tahun')}
                 value={printYear}
                 onChange={(e) => setPrintYear(e.target.value)}
               >
@@ -654,35 +667,35 @@ export default function Incidents() {
               </Select>
             </FormControl>
             <FormControl fullWidth size="small">
-              <InputLabel id="print-month-label">Bulan</InputLabel>
+              <InputLabel id="print-month-label">{t('Bulan')}</InputLabel>
               <Select
                 labelId="print-month-label"
-                label="Bulan"
+                label={t('Bulan')}
                 value={printMonth}
                 onChange={(e) => setPrintMonth(e.target.value)}
               >
-                <MenuItem value={0}>Seluruh tahun</MenuItem>
+                <MenuItem value={0}>{t('Seluruh tahun')}</MenuItem>
                 {MONTHS.map((m, i) => (
                   <MenuItem key={m} value={i + 1}>
-                    {m}
+                    {t(m)}
                   </MenuItem>
                 ))}
               </Select>
             </FormControl>
             <Typography variant="caption" color="text.secondary">
-              Status mengikuti filter yang sedang aktif ({STATUS_LABEL[status]}).
+              {t('Status mengikuti filter yang sedang aktif ({status}).', { status: t(STATUS_LABEL[status]) })}
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              Pilih “Insiden Monitor” untuk seluruh riwayat downtime monitor, “Insiden Agent” untuk
-              insiden yang dilaporkan dari log agent (disconnect, CPU, memori, disk, service), atau
-              “Insiden SSL &amp; Domain” untuk riwayat sertifikat hampir/ sudah kedaluwarsa.
+              {t(
+                'Pilih “Insiden Monitor” untuk seluruh riwayat downtime monitor, “Insiden Agent” untuk insiden yang dilaporkan dari log agent (disconnect, CPU, memori, disk, service), atau “Insiden SSL & Domain” untuk riwayat sertifikat hampir/sudah kedaluwarsa.',
+              )}
             </Typography>
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>Batal</Button>
+          <Button onClick={() => setDialogOpen(false)}>{t('Batal')}</Button>
           <Button variant="contained" startIcon={<PrintRoundedIcon />} onClick={handlePrint}>
-            Cetak PDF
+            {t('Cetak PDF')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -693,10 +706,10 @@ export default function Incidents() {
           <Box className="print-header">
             <Typography component="h1" sx={{ fontSize: '20pt', fontWeight: 700, color: '#111' }}>
               {reportIsAgent
-                ? 'Laporan Insiden Agent'
+                ? t('Laporan Insiden Agent')
                 : reportIsSsl
-                ? 'Laporan Insiden SSL & Domain'
-                : 'Laporan Insiden Monitor'}
+                ? t('Laporan Insiden SSL & Domain')
+                : t('Laporan Insiden Monitor')}
             </Typography>
             <Typography sx={{ fontSize: '10pt', color: '#444' }}>Uptime Monitor</Typography>
           </Box>
@@ -704,27 +717,27 @@ export default function Incidents() {
           <table className="print-meta">
             <tbody>
               <tr>
-                <td>Tanggal cetak</td>
-                <td>{new Date().toLocaleString('id-ID')}</td>
+                <td>{t('Tanggal cetak')}</td>
+                <td>{new Date().toLocaleString(locale)}</td>
               </tr>
               <tr>
-                <td>Jenis insiden</td>
-                <td>{PRINT_SOURCE[printMeta?.source] || '-'}</td>
+                <td>{t('Jenis insiden')}</td>
+                <td>{t(PRINT_SOURCE[printMeta?.source]) || '-'}</td>
               </tr>
               <tr>
-                <td>Periode</td>
+                <td>{t('Periode')}</td>
                 <td>{printMeta?.periodLabel}</td>
               </tr>
               <tr>
-                <td>Filter status</td>
-                <td>{STATUS_LABEL[status]}</td>
+                <td>{t('Filter status')}</td>
+                <td>{t(STATUS_LABEL[status])}</td>
               </tr>
               <tr>
-                <td>Total insiden</td>
+                <td>{t('Total insiden')}</td>
                 <td>{reportIncidents.length}</td>
               </tr>
               <tr>
-                <td>Berlangsung / Selesai</td>
+                <td>{t('Berlangsung / Selesai')}</td>
                 <td>
                   {ongoingCount} / {resolvedCount}
                 </td>
@@ -734,7 +747,7 @@ export default function Incidents() {
 
           {printMeta?.truncated && (
             <Typography sx={{ fontSize: '9pt', color: '#b00020', mb: 1 }}>
-              Data dibatasi. Persempit periode untuk melihat seluruh insiden.
+              {t('Data dibatasi. Persempit periode untuk melihat seluruh insiden.')}
             </Typography>
           )}
 
@@ -742,35 +755,35 @@ export default function Incidents() {
             <thead>
               {reportIsAgent ? (
                 <tr>
-                  <th style={{ width: '4%' }}>No</th>
-                  <th style={{ width: '18%' }}>Agent</th>
-                  <th style={{ width: '18%' }}>Target</th>
-                  <th style={{ width: '15%' }}>Jenis</th>
-                  <th style={{ width: '9%' }}>Tingkat</th>
-                  <th style={{ width: '10%' }}>Status</th>
-                  <th style={{ width: '13%' }}>Mulai</th>
-                  <th style={{ width: '13%' }}>Durasi</th>
+                  <th style={{ width: '4%' }}>{t('No')}</th>
+                  <th style={{ width: '18%' }}>{t('Agent')}</th>
+                  <th style={{ width: '18%' }}>{t('Target')}</th>
+                  <th style={{ width: '15%' }}>{t('Jenis')}</th>
+                  <th style={{ width: '9%' }}>{t('Tingkat')}</th>
+                  <th style={{ width: '10%' }}>{t('Status')}</th>
+                  <th style={{ width: '13%' }}>{t('Mulai')}</th>
+                  <th style={{ width: '13%' }}>{t('Durasi')}</th>
                 </tr>
               ) : reportIsSsl ? (
                 <tr>
-                  <th style={{ width: '4%' }}>No</th>
-                  <th style={{ width: '16%' }}>Monitor</th>
-                  <th style={{ width: '17%' }}>Domain</th>
-                  <th style={{ width: '17%' }}>Penerbit</th>
-                  <th style={{ width: '12%' }}>Kedaluwarsa</th>
-                  <th style={{ width: '9%' }}>Sisa Hari</th>
-                  <th style={{ width: '11%' }}>Status</th>
-                  <th style={{ width: '14%' }}>Mulai</th>
+                  <th style={{ width: '4%' }}>{t('No')}</th>
+                  <th style={{ width: '16%' }}>{t('Monitor')}</th>
+                  <th style={{ width: '17%' }}>{t('Domain')}</th>
+                  <th style={{ width: '17%' }}>{t('Penerbit')}</th>
+                  <th style={{ width: '12%' }}>{t('Kedaluwarsa')}</th>
+                  <th style={{ width: '9%' }}>{t('Sisa Hari')}</th>
+                  <th style={{ width: '11%' }}>{t('Status')}</th>
+                  <th style={{ width: '14%' }}>{t('Mulai')}</th>
                 </tr>
               ) : (
                 <tr>
-                  <th style={{ width: '4%' }}>No</th>
-                  <th style={{ width: '18%' }}>Monitor</th>
-                  <th style={{ width: '20%' }}>Target</th>
-                  <th style={{ width: '11%' }}>Status</th>
-                  <th style={{ width: '17%' }}>Mulai</th>
-                  <th style={{ width: '17%' }}>Selesai</th>
-                  <th style={{ width: '13%' }}>Durasi</th>
+                  <th style={{ width: '4%' }}>{t('No')}</th>
+                  <th style={{ width: '18%' }}>{t('Monitor')}</th>
+                  <th style={{ width: '20%' }}>{t('Target')}</th>
+                  <th style={{ width: '11%' }}>{t('Status')}</th>
+                  <th style={{ width: '17%' }}>{t('Mulai')}</th>
+                  <th style={{ width: '17%' }}>{t('Selesai')}</th>
+                  <th style={{ width: '13%' }}>{t('Durasi')}</th>
                 </tr>
               )}
             </thead>
@@ -778,59 +791,59 @@ export default function Incidents() {
               {reportIncidents.length === 0 ? (
                 <tr>
                   <td colSpan={reportIsAgent ? 8 : reportIsSsl ? 8 : 7} style={{ textAlign: 'center' }}>
-                    Tidak ada insiden.
+                    {t('Tidak ada insiden.')}
                   </td>
                 </tr>
               ) : reportIsAgent ? (
                 reportIncidents.map((incident, idx) => (
                   <tr key={incident._id}>
                     <td>{idx + 1}</td>
-                    <td>{incident.agent?.name || 'Agent telah dihapus'}</td>
+                    <td>{incident.agent?.name || t('Agent telah dihapus')}</td>
                     <td className="mono">{agentTargetLabel(incident.agent)}</td>
                     <td>
-                      {AGENT_INCIDENT_TYPE[incident.type] || incident.type}
+                      {t(AGENT_INCIDENT_TYPE[incident.type] || incident.type)}
                       {incident.cause && (
                         <div style={{ fontSize: '8pt', color: '#555', marginTop: 2 }}>{incident.cause}</div>
                       )}
                     </td>
-                    <td>{incident.severity === 'critical' ? 'Critical' : 'Warning'}</td>
-                    <td>{incident.status === 'ongoing' ? 'Berlangsung' : 'Selesai'}</td>
-                    <td>{new Date(incident.startedAt).toLocaleString('id-ID')}</td>
-                    <td>{durationLabel(incident.durationSeconds)}</td>
+                    <td>{severityLabel(incident.severity)}</td>
+                    <td>{incident.status === 'ongoing' ? t('Berlangsung') : t('Selesai')}</td>
+                    <td>{new Date(incident.startedAt).toLocaleString(locale)}</td>
+                    <td>{durationLabel(incident.durationSeconds, t)}</td>
                   </tr>
                 ))
               ) : reportIsSsl ? (
                 reportIncidents.map((incident, idx) => (
                   <tr key={incident._id}>
                     <td>{idx + 1}</td>
-                    <td>{incident.sslMonitor?.name || 'Monitor SSL telah dihapus'}</td>
+                    <td>{incident.sslMonitor?.name || t('Monitor SSL telah dihapus')}</td>
                     <td className="mono">{sslTargetLabel(incident.sslMonitor)}</td>
                     <td>{incident.sslMonitor?.issuer || '-'}</td>
                     <td>
                       {incident.sslMonitor?.expiresAt
-                        ? new Date(incident.sslMonitor.expiresAt).toLocaleDateString('id-ID')
+                        ? new Date(incident.sslMonitor.expiresAt).toLocaleDateString(locale)
                         : '-'}
                     </td>
-                    <td>{daysLeftText(incident.sslMonitor?.daysRemaining)}</td>
+                    <td>{daysLeftText(incident.sslMonitor?.daysRemaining, t)}</td>
                     <td>
-                      {incident.status === 'ongoing' ? 'Berlangsung' : 'Selesai'}
+                      {incident.status === 'ongoing' ? t('Berlangsung') : t('Selesai')}
                       {incident.cause && (
                         <div style={{ fontSize: '8pt', color: '#555', marginTop: 2 }}>{incident.cause}</div>
                       )}
                     </td>
-                    <td>{new Date(incident.startedAt).toLocaleString('id-ID')}</td>
+                    <td>{new Date(incident.startedAt).toLocaleString(locale)}</td>
                   </tr>
                 ))
               ) : (
                 reportIncidents.map((incident, idx) => (
                   <tr key={incident._id}>
                     <td>{idx + 1}</td>
-                    <td>{incident.monitor?.name || 'Monitor telah dihapus'}</td>
+                    <td>{incident.monitor?.name || t('Monitor telah dihapus')}</td>
                     <td className="mono">{targetLabel(incident.monitor)}</td>
-                    <td>{incident.status === 'ongoing' ? 'Berlangsung' : 'Selesai'}</td>
-                    <td>{new Date(incident.startedAt).toLocaleString('id-ID')}</td>
-                    <td>{incident.resolvedAt ? new Date(incident.resolvedAt).toLocaleString('id-ID') : '-'}</td>
-                    <td>{durationLabel(incident.durationSeconds)}</td>
+                    <td>{incident.status === 'ongoing' ? t('Berlangsung') : t('Selesai')}</td>
+                    <td>{new Date(incident.startedAt).toLocaleString(locale)}</td>
+                    <td>{incident.resolvedAt ? new Date(incident.resolvedAt).toLocaleString(locale) : '-'}</td>
+                    <td>{durationLabel(incident.durationSeconds, t)}</td>
                   </tr>
                 ))
               )}
@@ -839,7 +852,9 @@ export default function Incidents() {
 
           <Box className="print-footer">
             <Typography sx={{ fontSize: '8pt', color: '#555' }}>
-              © {reportYear} Uptime Monitor Contributors. Dokumen ini dibuat otomatis oleh sistem.
+              {t('© {year} Uptime Monitor Contributors. Dokumen ini dibuat otomatis oleh sistem.', {
+                year: reportYear,
+              })}
             </Typography>
           </Box>
         </Box>,

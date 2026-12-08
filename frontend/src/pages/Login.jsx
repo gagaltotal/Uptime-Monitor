@@ -3,9 +3,11 @@ import { Alert, Box, Button, Paper, Stack, TextField, Typography } from '@mui/ma
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import MathCaptcha from '../components/auth/MathCaptcha';
+import { useLanguage } from '../context/LanguageContext.jsx';
 
 export default function Login() {
   const { login, isAuthenticated, needsSetup } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
@@ -32,11 +34,11 @@ export default function Login() {
     // Dicek lebih dulu di sisi klien supaya percobaan yang jelas tidak lengkap
     // tidak menghabiskan token captcha (dan kuota rate limit).
     if (!captcha.token) {
-      setError('Captcha belum siap. Tunggu soal muncul atau tekan tombol muat ulang.');
+      setError(t('Captcha belum siap. Tunggu soal muncul atau tekan tombol muat ulang.'));
       return;
     }
     if (!String(captcha.answer).trim()) {
-      setError('Jawaban captcha wajib diisi.');
+      setError(t('Jawaban captcha wajib diisi.'));
       return;
     }
 
@@ -45,7 +47,7 @@ export default function Login() {
       await login(email, password, captcha);
       navigate(location.state?.from?.pathname || '/', { replace: true });
     } catch (err) {
-      setError(err.response?.data?.message || 'Gagal masuk. Periksa email dan kata sandi Anda.');
+      setError(err.response?.data?.message || t('Gagal masuk. Periksa email dan kata sandi Anda.'));
       // Soal lama sudah terpakai di server (berhasil didekripsi = hangus),
       // jadi selalu terbitkan soal baru setelah kegagalan apa pun.
       setCaptcha({ token: '', answer: '' });
@@ -74,7 +76,7 @@ export default function Login() {
           width: 500,
           height: 500,
           borderRadius: '50%',
-          background: (t) => `radial-gradient(circle, ${t.palette.primary.main}14 0%, transparent 70%)`,
+          background: (theme) => `radial-gradient(circle, ${theme.palette.primary.main}14 0%, transparent 70%)`,
           pointerEvents: 'none',
         },
       }}
@@ -87,13 +89,13 @@ export default function Login() {
       >
         <Stack direction="row" alignItems="center" spacing={1.25} sx={{ mb: 3 }}>
           <Box sx={{ width: 11, height: 11, borderRadius: '3px', bgcolor: 'primary.main' }} />
-          <Typography sx={{ fontFamily: (t) => t.typography.h1.fontFamily, fontWeight: 700, fontSize: '1.15rem' }}>
+          <Typography sx={{ fontFamily: (theme) => theme.typography.h1.fontFamily, fontWeight: 700, fontSize: '1.15rem' }}>
             Uptime Monitor
           </Typography>
         </Stack>
 
         <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-          Masuk untuk melihat status semua server dan situs Anda.
+          {t('Masuk untuk melihat status semua server dan situs Anda.')}
         </Typography>
 
         {error && (
@@ -104,7 +106,7 @@ export default function Login() {
 
         <Stack spacing={2}>
           <TextField
-            label="Email"
+            label={t('Email')}
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -113,7 +115,7 @@ export default function Login() {
             fullWidth
           />
           <TextField
-            label="Kata Sandi"
+            label={t('Kata Sandi')}
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -124,7 +126,7 @@ export default function Login() {
               diperiksa (lihat backend/src/routes/auth.routes.js). */}
           <MathCaptcha key={captchaAttempt} onChange={handleCaptchaChange} disabled={loading} />
           <Button type="submit" variant="contained" size="large" disabled={loading} fullWidth>
-            {loading ? 'Memproses…' : 'Masuk'}
+            {loading ? t('Memproses…') : t('Masuk')}
           </Button>
         </Stack>
       </Paper>

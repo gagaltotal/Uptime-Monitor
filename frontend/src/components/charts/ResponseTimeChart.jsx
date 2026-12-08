@@ -1,14 +1,16 @@
 import { Box, Typography, useTheme } from '@mui/material';
 import { LineChart } from '@mui/x-charts/LineChart';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 export default function ResponseTimeChart({ heartbeats = [], height = 260 }) {
   const theme = useTheme();
+  const { locale, t } = useLanguage();
 
   if (heartbeats.length === 0) {
     return (
       <Box sx={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <Typography variant="body2" color="text.secondary">
-          Belum ada data pada rentang waktu ini.
+          {t('Belum ada data pada rentang waktu ini.')}
         </Typography>
       </Box>
     );
@@ -26,19 +28,19 @@ export default function ResponseTimeChart({ heartbeats = [], height = 260 }) {
         {
           data: xData,
           scaleType: 'time',
-          valueFormatter: (date) => date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+          valueFormatter: (date) => date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }),
         },
       ]}
       yAxis={[{ valueFormatter: (v) => `${v}ms` }]}
       series={[
         {
           data: yData,
-          label: 'Waktu respons',
+          label: t('Waktu respons'),
           color: theme.palette.primary.main,
           area: true,
           showMark: false,
           curve: 'monotoneX',
-          valueFormatter: (v) => (v == null ? 'Down' : `${v} ms`),
+          valueFormatter: (v) => (v == null ? t('Down') : `${v} ms`),
         },
       ]}
       grid={{ horizontal: true }}

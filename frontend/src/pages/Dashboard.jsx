@@ -20,12 +20,14 @@ import MonitorRow from '../components/monitors/MonitorRow';
 import MonitorFormDialog from '../components/monitors/MonitorFormDialog';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import ListPagination, { DEFAULT_PAGE_SIZE } from '../components/common/ListPagination';
+import { useLanguage } from '../context/LanguageContext.jsx';
 
 const HEARTBEAT_LIMIT = 40;
 const REFRESH_INTERVAL_MS = 60 * 1000;
 
 export default function Dashboard() {
   const { enqueueSnackbar } = useSnackbar();
+  const { t } = useLanguage();
   const [monitors, setMonitors] = useState(null); // null = loading
   const [heartbeatsByMonitor, setHeartbeatsByMonitor] = useState({});
   const [search, setSearch] = useState('');
@@ -52,10 +54,10 @@ export default function Dashboard() {
         setHeartbeatsByMonitor(Object.fromEntries(heartbeatEntries));
       }
     } catch {
-      enqueueSnackbar('Gagal memuat daftar monitor.', { variant: 'error' });
+      enqueueSnackbar(t('Gagal memuat daftar monitor.'), { variant: 'error' });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     loadMonitors();
@@ -128,7 +130,7 @@ export default function Dashboard() {
     if (editingMonitor) {
       const { data } = await api.put(`/monitors/${editingMonitor._id}`, payload);
       setMonitors((prev) => prev.map((m) => (m._id === data.monitor._id ? { ...m, ...data.monitor } : m)));
-      enqueueSnackbar('Monitor berhasil diperbarui.', { variant: 'success' });
+      enqueueSnackbar(t('Monitor berhasil diperbarui.'), { variant: 'success' });
     } else {
       const { data } = await api.post('/monitors', payload);
       setMonitors((prev) => [...(prev || []), { ...data.monitor, uptime24h: null }]);
@@ -136,7 +138,7 @@ export default function Dashboard() {
       // agar baris yang baru dibuat langsung terlihat (bukan "hilang" di
       // halaman yang belum dibuka).
       setPage(Math.max(1, Math.ceil((filteredMonitors.length + 1) / pageSize)));
-      enqueueSnackbar('Monitor berhasil ditambahkan.', { variant: 'success' });
+      enqueueSnackbar(t('Monitor berhasil ditambahkan.'), { variant: 'success' });
     }
     setFormOpen(false);
     setEditingMonitor(null);
@@ -147,7 +149,7 @@ export default function Dashboard() {
       const { data } = await api.patch(`/monitors/${monitor._id}/toggle`);
       setMonitors((prev) => prev.map((m) => (m._id === monitor._id ? { ...m, ...data.monitor } : m)));
     } catch {
-      enqueueSnackbar('Gagal mengubah status monitor.', { variant: 'error' });
+      enqueueSnackbar(t('Gagal mengubah status monitor.'), { variant: 'error' });
     }
   };
 
@@ -155,9 +157,9 @@ export default function Dashboard() {
     try {
       await api.delete(`/monitors/${deleteTarget._id}`);
       setMonitors((prev) => prev.filter((m) => m._id !== deleteTarget._id));
-      enqueueSnackbar('Monitor dihapus.', { variant: 'success' });
+      enqueueSnackbar(t('Monitor dihapus.'), { variant: 'success' });
     } catch {
-      enqueueSnackbar('Gagal menghapus monitor.', { variant: 'error' });
+      enqueueSnackbar(t('Gagal menghapus monitor.'), { variant: 'error' });
     } finally {
       setDeleteTarget(null);
     }
@@ -166,10 +168,10 @@ export default function Dashboard() {
   const headline = !summary
     ? ''
     : summary.total === 0
-      ? 'Belum ada yang dipantau'
+      ? t('Belum ada yang dipantau')
       : summary.down > 0
-        ? `${summary.down} layanan sedang bermasalah`
-        : 'Semua sistem normal';
+        ? t('{n} layanan sedang bermasalah', { n: summary.down })
+        : t('Semua sistem normal');
 
   const headlineColor = !summary || summary.total === 0 ? 'text.primary' : summary.down > 0 ? 'error.main' : 'success.main';
 
@@ -181,7 +183,7 @@ export default function Dashboard() {
             {headline}
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            Gambaran umum real-time seluruh server dan situs Anda.
+            {t('Gambaran umum real-time seluruh server dan situs Anda.')}
           </Typography>
         </Box>
         <Button
@@ -192,7 +194,7 @@ export default function Dashboard() {
             setFormOpen(true);
           }}
         >
-          Tambah Monitor
+          {t('Tambah Monitor')}
         </Button>
       </Stack>
 
@@ -220,7 +222,7 @@ export default function Dashboard() {
                   minWidth: 0,
                 }}
               >
-                <StatGroup label={item.label} value={item.value} color={item.color} />
+                <StatGroup label={t(item.label)} value={item.value} color={item.color} />
               </Box>
             ))}
           </Box>
@@ -231,17 +233,17 @@ export default function Dashboard() {
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 1.5 }}>
           <TextField
             size="small"
-            placeholder="Cari nama atau target…"
+            placeholder={t('Cari nama atau target…')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             sx={{ flex: 1, maxWidth: { sm: 320 } }}
             InputProps={{ startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment> }}
           />
           <ToggleButtonGroup size="small" exclusive value={statusFilter} onChange={(e, v) => v && setStatusFilter(v)}>
-            <ToggleButton value="all">Semua</ToggleButton>
+            <ToggleButton value="all">{t('Semua')}</ToggleButton>
             <ToggleButton value="up">UP</ToggleButton>
             <ToggleButton value="down">DOWN</ToggleButton>
-            <ToggleButton value="paused">Dijeda</ToggleButton>
+            <ToggleButton value="paused">{t('Dijeda')}</ToggleButton>
           </ToggleButtonGroup>
         </Stack>
       )}
@@ -249,13 +251,13 @@ export default function Dashboard() {
       <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
         {monitors === null ? (
           <Box sx={{ p: 6, textAlign: 'center' }}>
-            <Typography color="text.secondary">Memuat…</Typography>
+            <Typography color="text.secondary">{t('Memuat…')}</Typography>
           </Box>
         ) : monitors.length === 0 ? (
           <EmptyState onAdd={() => setFormOpen(true)} />
         ) : filteredMonitors.length === 0 ? (
           <Box sx={{ p: 6, textAlign: 'center' }}>
-            <Typography color="text.secondary">Tidak ada monitor yang cocok dengan pencarian.</Typography>
+            <Typography color="text.secondary">{t('Tidak ada monitor yang cocok dengan pencarian.')}</Typography>
           </Box>
         ) : (
           paginatedMonitors.map((monitor) => (
@@ -297,9 +299,11 @@ export default function Dashboard() {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title="Hapus monitor ini?"
-        description={`"${deleteTarget?.name}" beserta seluruh riwayat dan insidennya akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.`}
-        confirmLabel="Hapus"
+        title={t('Hapus monitor ini?')}
+        description={t('"{name}" beserta seluruh riwayat dan insidennya akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.', {
+          name: deleteTarget?.name,
+        })}
+        confirmLabel={t('Hapus')}
         destructive
         onConfirm={handleDelete}
         onClose={() => setDeleteTarget(null)}
@@ -314,7 +318,7 @@ function StatGroup({ label, value, color = 'text.primary' }) {
       <Typography variant="caption" color="text.secondary">
         {label}
       </Typography>
-      <Typography sx={{ fontFamily: (t) => t.typography.fontFamilyMono, fontSize: '1.375rem', fontWeight: 700, color, lineHeight: 1.4 }}>
+      <Typography sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, fontSize: '1.375rem', fontWeight: 700, color, lineHeight: 1.4 }}>
         {value}
       </Typography>
     </Box>
@@ -322,17 +326,18 @@ function StatGroup({ label, value, color = 'text.primary' }) {
 }
 
 function EmptyState({ onAdd }) {
+  const { t } = useLanguage();
   return (
     <Box sx={{ p: 8, textAlign: 'center' }}>
       <InboxRoundedIcon sx={{ fontSize: 40, color: 'text.secondary', mb: 1.5 }} />
       <Typography variant="h6" sx={{ mb: 0.5 }}>
-        Belum ada monitor
+        {t('Belum ada monitor')}
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        Tambahkan situs, API, atau server pertama Anda untuk mulai memantau.
+        {t('Tambahkan situs, API, atau server pertama Anda untuk mulai memantau.')}
       </Typography>
       <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={onAdd}>
-        Tambah Monitor
+        {t('Tambah Monitor')}
       </Button>
     </Box>
   );

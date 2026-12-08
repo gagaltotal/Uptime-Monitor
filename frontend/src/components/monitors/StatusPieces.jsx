@@ -1,4 +1,5 @@
 import { Box, Chip } from '@mui/material';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 const STATUS_META = {
   up: { label: 'UP', color: 'success' },
@@ -42,14 +43,15 @@ export function StatusDot({ status, isActive = true, size = 9 }) {
 }
 
 export function StatusBadge({ status, isActive = true, size = 'small' }) {
+  const { t } = useLanguage();
   if (!isActive) {
-    return <Chip size={size} label="DIJEDA" sx={{ bgcolor: 'action.disabledBackground', color: 'text.secondary', fontFamily: 'var(--font-mono)' }} />;
+    return <Chip size={size} label={t('DIJEDA')} sx={{ bgcolor: 'action.disabledBackground', color: 'text.secondary', fontFamily: 'var(--font-mono)' }} />;
   }
   const meta = STATUS_META[status] || STATUS_META.pending;
   return (
     <Chip
       size={size}
-      label={meta.label}
+      label={t(meta.label)}
       color={meta.color}
       variant={status === 'pending' ? 'outlined' : 'filled'}
       sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, letterSpacing: '0.02em' }}

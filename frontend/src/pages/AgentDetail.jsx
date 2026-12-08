@@ -27,6 +27,7 @@ import api from '../api/axios';
 import { useSocketEvent } from '../hooks/useSocket';
 import { StatusBadge } from '../components/monitors/StatusPieces';
 import ConfirmDialog from '../components/common/ConfirmDialog';
+import { useLanguage } from '../context/LanguageContext.jsx';
 import { AgentFormDialog, TokenDialog } from './Agents';
 
 const RANGES = [
@@ -65,14 +66,14 @@ function targetLabel(agent) {
   return agent.hostname || agent.ipAddress || agent.distro || '—';
 }
 
-function formatUptime(seconds) {
+function formatUptime(seconds, t) {
   if (!seconds || seconds < 0) return '—';
   const days = Math.floor(seconds / 86400);
   const hours = Math.floor((seconds % 86400) / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
-  if (days > 0) return `${days}h ${hours}j`;
-  if (hours > 0) return `${hours}j ${minutes}m`;
-  return `${minutes}m`;
+  if (days > 0) return t('{d}h {h}j', { d: days, h: hours });
+  if (hours > 0) return t('{h}j {m}m', { h: hours, m: minutes });
+  return t('{m}m', { m: minutes });
 }
 
 function formatPercent(value) {
@@ -90,7 +91,7 @@ function formatStorageGb(value) {
   return `${Number(value).toFixed(1)} GB`;
 }
 
-function formatStorageLabel(device) {
+function formatStorageLabel(device, t) {
   const name = String(device?.name || '').trim().replace(/^\/dev\//, '');
   const size = String(device?.size || '').trim();
   const type = String(device?.type || '').trim().toLowerCase();
@@ -103,7 +104,7 @@ function formatStorageLabel(device) {
         : type === 'raid'
           ? 'RAID'
           : type === 'part'
-            ? 'Partisi'
+            ? t('Partisi')
             : 'HDD';
 
   const nameLabel = name
@@ -115,18 +116,19 @@ function formatStorageLabel(device) {
     : '';
 
   const pieces = [storageType, nameLabel, size].filter(Boolean);
-  return pieces.length ? pieces.join(' ') : 'Storage';
+  return pieces.length ? pieces.join(' ') : t('Storage');
 }
 
 function StatCard({ label, value, color }) {
+  const { t } = useLanguage();
   return (
     <Paper variant="outlined" sx={{ px: 2.5, py: 2, flex: '1 1 180px', minWidth: 160 }}>
       <Typography variant="caption" color="text.secondary">
-        {label}
+        {t(label)}
       </Typography>
       <Typography
         sx={{
-          fontFamily: (t) => t.typography.fontFamilyMono,
+          fontFamily: (theme) => theme.typography.fontFamilyMono,
           fontSize: '1.5rem',
           fontWeight: 700,
           color: color || 'text.primary',
@@ -139,17 +141,19 @@ function StatCard({ label, value, color }) {
 }
 
 function MetricChart({ title, metrics, field, unit, color }) {
+  const { t, locale } = useLanguage();
+  const seriesLabel = t(title);
   const data = metrics.map((m) => new Date(m.recordedAt));
   const values = metrics.map((m) => (m[field] === null || m[field] === undefined ? null : m[field]));
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>
       <Typography variant="subtitle2" sx={{ mb: 1 }}>
-        {title}
+        {seriesLabel}
       </Typography>
       {metrics.length === 0 ? (
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 220 }}>
-          <Typography color="text.secondary">Belum ada data pada rentang waktu ini.</Typography>
+          <Typography color="text.secondary">{t('Belum ada data pada rentang waktu ini.')}</Typography>
         </Box>
       ) : (
         <LineChart
@@ -158,14 +162,14 @@ function MetricChart({ title, metrics, field, unit, color }) {
             {
               data,
               scaleType: 'time',
-              valueFormatter: (v) => new Date(v).toLocaleString('id-ID'),
+              valueFormatter: (v) => new Date(v).toLocaleString(locale),
             },
           ]}
           yAxis={[{ valueFormatter: (v) => `${v}${unit}` }]}
           series={[
             {
               data: values,
-              label: title,
+              label: seriesLabel,
               color,
               area: true,
               showMark: false,
@@ -176,11 +180,11 @@ function MetricChart({ title, metrics, field, unit, color }) {
           grid={{ horizontal: true }}
           margin={{ left: 55, right: 20, top: 20, bottom: 30 }}
           sx={{
-            '& .MuiChartsAxis-line': { stroke: (t) => t.palette.divider },
-            '& .MuiChartsAxis-tick': { stroke: (t) => t.palette.divider },
-            '& .MuiChartsAxis-tickLabel': { fill: (t) => t.palette.text.secondary },
+            '& .MuiChartsAxis-line': { stroke: (theme) => theme.palette.divider },
+            '& .MuiChartsAxis-tick': { stroke: (theme) => theme.palette.divider },
+            '& .MuiChartsAxis-tickLabel': { fill: (theme) => theme.palette.text.secondary },
             '& .MuiChartsGrid-line': {
-              stroke: (t) => t.palette.divider,
+              stroke: (theme) => theme.palette.divider,
               strokeDasharray: '3 4',
             },
             '& .MuiAreaElement-root': { fillOpacity: 0.12 },
@@ -192,6 +196,7 @@ function MetricChart({ title, metrics, field, unit, color }) {
 }
 
 function LogPagination({ page, totalPages, total, pageSize, onChange, itemLabel = 'log' }) {
+  const { t } = useLanguage();
   const pageNumbers = useMemo(() => {
     const windowSize = 5;
     const end = Math.min(totalPages, Math.max(page + Math.floor(windowSize / 2), windowSize));
@@ -210,7 +215,12 @@ function LogPagination({ page, totalPages, total, pageSize, onChange, itemLabel 
   return (
     <Stack spacing={1.5} sx={{ mb: 2 }}>
       <Typography variant="caption" color="text.secondary" textAlign="center">
-        Menampilkan {firstItem}–{lastItem} dari {total} {itemLabel}
+        {t('Menampilkan {a}–{b} dari {total} {label}', {
+          a: firstItem,
+          b: lastItem,
+          total,
+          label: t(itemLabel),
+        })}
       </Typography>
       {hasMultiplePages && (
         <Stack
@@ -227,7 +237,7 @@ function LogPagination({ page, totalPages, total, pageSize, onChange, itemLabel 
             onClick={() => onChange(Math.max(1, page - 1))}
             sx={{ flex: { xs: '1 1 40%', sm: '0 0 auto' } }}
           >
-            Sebelumnya
+            {t('Sebelumnya')}
           </Button>
 
           <Box sx={{ display: { xs: 'none', sm: 'flex' }, gap: 0.5 }}>
@@ -259,7 +269,7 @@ function LogPagination({ page, totalPages, total, pageSize, onChange, itemLabel 
             onClick={() => onChange(Math.min(totalPages, page + 1))}
             sx={{ flex: { xs: '1 1 40%', sm: '0 0 auto' } }}
           >
-            Berikutnya
+            {t('Berikutnya')}
           </Button>
         </Stack>
       )}
@@ -268,44 +278,47 @@ function LogPagination({ page, totalPages, total, pageSize, onChange, itemLabel 
 }
 
 function IncidentRow({ incident }) {
+  const { t, locale } = useLanguage();
   const start = new Date(incident.startedAt);
-  let durationLabel = 'Sedang berlangsung';
+  let durationLabel = t('Sedang berlangsung');
   if (incident.durationSeconds) {
     if (incident.durationSeconds >= 3600) {
-      durationLabel = `${(incident.durationSeconds / 3600).toFixed(1)} jam`;
+      durationLabel = t('{n} jam', { n: (incident.durationSeconds / 3600).toFixed(1) });
     } else {
-      durationLabel = `${Math.max(1, Math.round(incident.durationSeconds / 60))} menit`;
+      durationLabel = t('{n} menit', { n: Math.max(1, Math.round(incident.durationSeconds / 60)) });
     }
   }
 
-  const typeLabel = {
-    disconnect: 'Terputus',
-    cpu: 'CPU Tinggi',
-    memory: 'Memori Tinggi',
-    disk: 'Disk Penuh',
-    load: 'Load Tinggi',
-    service: 'Service Gagal',
-    docker: 'Kontainer Docker',
-    kubernetes: 'Pod Kubernetes',
-    proxmox: 'Guest Proxmox',
-    reported: 'Dilaporkan Agent',
-  }[incident.type] || incident.type;
+  const typeLabel = t(
+    {
+      disconnect: 'Terputus',
+      cpu: 'CPU Tinggi',
+      memory: 'Memori Tinggi',
+      disk: 'Disk Penuh',
+      load: 'Load Tinggi',
+      service: 'Service Gagal',
+      docker: 'Kontainer Docker',
+      kubernetes: 'Pod Kubernetes',
+      proxmox: 'Guest Proxmox',
+      reported: 'Dilaporkan Agent',
+    }[incident.type] || incident.type
+  );
 
   return (
     <Box
       sx={{
         px: 2,
         py: 1.5,
-        borderBottom: (t) => `1px solid ${t.palette.surface.line}`,
+        borderBottom: (theme) => `1px solid ${theme.palette.surface.line}`,
         '&:last-of-type': { borderBottom: 'none' },
       }}
     >
       <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
         <Chip
           size="small"
-          label={incident.status === 'ongoing' ? 'BERLANGSUNG' : 'SELESAI'}
+          label={incident.status === 'ongoing' ? t('BERLANGSUNG') : t('SELESAI')}
           color={incident.status === 'ongoing' ? 'error' : 'default'}
-          sx={{ fontFamily: (t) => t.typography.fontFamilyMono, fontSize: '0.65rem' }}
+          sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, fontSize: '0.65rem' }}
         />
         <Chip
           size="small"
@@ -317,7 +330,7 @@ function IncidentRow({ incident }) {
       </Stack>
       <Typography variant="body2">{incident.cause || typeLabel}</Typography>
       <Typography variant="caption" color="text.secondary">
-        {start.toLocaleString('id-ID')} · Durasi: {durationLabel}
+        {start.toLocaleString(locale)} · {t('Durasi:')} {durationLabel}
       </Typography>
     </Box>
   );
@@ -328,8 +341,9 @@ function IncidentRow({ incident }) {
 // tidak bisa dibaca, "normal" bila komponen sudah berjalan, dan daftar
 // komponen gagal lengkap dengan state-nya.
 function PlatformSection({ title, subtitle, platform }) {
+  const { t, locale } = useLanguage();
   const checkedLabel = platform?.checkedAt
-    ? `Dicek ${new Date(platform.checkedAt).toLocaleString('id-ID')}`
+    ? t('Dicek {time}', { time: new Date(platform.checkedAt).toLocaleString(locale) })
     : null;
 
   if (!platform || platform.available !== true) {
@@ -338,15 +352,15 @@ function PlatformSection({ title, subtitle, platform }) {
         direction="row"
         spacing={1.5}
         alignItems="center"
-        sx={{ px: 2.5, py: 1.75, borderBottom: (t) => `1px solid ${t.palette.surface.line}` }}
+        sx={{ px: 2.5, py: 1.75, borderBottom: (theme) => `1px solid ${theme.palette.surface.line}` }}
       >
         <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'text.disabled' }} />
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="body2" fontWeight={600}>
-            {title}
+            {t(title)}
           </Typography>
           <Typography variant="caption" color="text.secondary">
-            {subtitle ? `${subtitle} · ` : ''}Tidak terdeteksi / tidak dapat diakses.
+            {subtitle ? `${t(subtitle)} · ` : ''}{t('Tidak terdeteksi / tidak dapat diakses.')}
           </Typography>
         </Box>
       </Stack>
@@ -357,7 +371,7 @@ function PlatformSection({ title, subtitle, platform }) {
   const healthy = failed.length === 0;
   const runningLabel =
     platform.total != null && platform.total > 0
-      ? ` (${platform.running}/${platform.total} berjalan)`
+      ? t('({running}/{total} berjalan)', { running: platform.running, total: platform.total })
       : '';
 
   return (
@@ -366,7 +380,7 @@ function PlatformSection({ title, subtitle, platform }) {
         direction="row"
         spacing={1.5}
         alignItems="center"
-        sx={{ px: 2.5, py: 1.75, borderBottom: (t) => `1px solid ${t.palette.surface.line}` }}
+        sx={{ px: 2.5, py: 1.75, borderBottom: (theme) => `1px solid ${theme.palette.surface.line}` }}
       >
         <Box
           sx={{
@@ -379,16 +393,16 @@ function PlatformSection({ title, subtitle, platform }) {
         />
         <Box sx={{ minWidth: 0, flex: 1 }}>
           <Typography variant="body2" fontWeight={600}>
-            {title}
+            {t(title)}
             {runningLabel}
           </Typography>
           <Typography variant="caption" color="text.secondary">
-            {subtitle ? `${subtitle} · ` : ''}
+            {subtitle ? `${t(subtitle)} · ` : ''}
             {healthy
-              ? `Semua komponen berjalan normal${
-                  platform.total ? ` (${platform.total} terpantau)` : ''
-                }.`
-              : `${failed.length} komponen bermasalah.`}
+              ? t('Semua komponen berjalan normal ({total} terpantau).', {
+                  total: platform.total || 0,
+                })
+              : t('{n} komponen bermasalah.', { n: failed.length })}
           </Typography>
         </Box>
         {checkedLabel && (
@@ -406,14 +420,14 @@ function PlatformSection({ title, subtitle, platform }) {
           sx={{
             px: 2.5,
             py: 1.25,
-            borderBottom: (t) => `1px solid ${t.palette.surface.line}`,
+            borderBottom: (theme) => `1px solid ${theme.palette.surface.line}`,
             '&:last-of-type': { borderBottom: 'none' },
           }}
         >
           <Typography
             variant="body2"
             fontWeight={600}
-            sx={{ fontFamily: (t) => t.typography.fontFamilyMono, wordBreak: 'break-all' }}
+            sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, wordBreak: 'break-all' }}
           >
             {item.name}
           </Typography>
@@ -422,7 +436,7 @@ function PlatformSection({ title, subtitle, platform }) {
             label={item.state || 'failed'}
             color="error"
             variant="outlined"
-            sx={{ fontFamily: (t) => t.typography.fontFamilyMono, fontSize: '0.65rem' }}
+            sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, fontSize: '0.65rem' }}
           />
           {item.description && (
             <Typography variant="caption" color="text.secondary">
@@ -439,6 +453,7 @@ export default function AgentDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { enqueueSnackbar } = useSnackbar();
+  const { t, locale } = useLanguage();
 
   const [agent, setAgent] = useState(null);
   const [summary, setSummary] = useState(null);
@@ -486,13 +501,13 @@ export default function AgentDetail() {
       setStats(statsRes.data.stats);
     } catch (err) {
       if (err.response?.status === 404) {
-        enqueueSnackbar('Agent tidak ditemukan.', { variant: 'error' });
+        enqueueSnackbar(t('Agent tidak ditemukan.'), { variant: 'error' });
         navigate('/agents', { replace: true });
       } else {
-        enqueueSnackbar('Gagal memuat data agent.', { variant: 'error' });
+        enqueueSnackbar(t('Gagal memuat data agent.'), { variant: 'error' });
       }
     }
-  }, [id, range, enqueueSnackbar, navigate]);
+  }, [id, range, enqueueSnackbar, navigate, t]);
 
   const loadIncidents = useCallback(async () => {
     try {
@@ -629,18 +644,18 @@ export default function AgentDetail() {
     try {
       const res = await api.patch(`/agents/${id}/toggle`);
       setAgent(res.data.agent);
-      enqueueSnackbar(res.data.agent.isActive ? 'Agent diaktifkan.' : 'Agent dinonaktifkan.', {
+      enqueueSnackbar(res.data.agent.isActive ? t('Agent diaktifkan.') : t('Agent dinonaktifkan.'), {
         variant: 'success',
       });
     } catch {
-      enqueueSnackbar('Gagal mengubah status agent.', { variant: 'error' });
+      enqueueSnackbar(t('Gagal mengubah status agent.'), { variant: 'error' });
     }
   };
 
   const handleUpdate = async (payload) => {
     const res = await api.put(`/agents/${id}`, payload);
     setAgent(res.data.agent);
-    enqueueSnackbar('Agent diperbarui.', { variant: 'success' });
+    enqueueSnackbar(t('Agent diperbarui.'), { variant: 'success' });
   };
 
   const handleRegenerateToken = async () => {
@@ -649,7 +664,7 @@ export default function AgentDetail() {
       setIssuedToken(res.data.token);
       setTokenOpen(true);
     } catch {
-      enqueueSnackbar('Gagal membuat token baru.', { variant: 'error' });
+      enqueueSnackbar(t('Gagal membuat token baru.'), { variant: 'error' });
     }
   };
 
@@ -657,10 +672,10 @@ export default function AgentDetail() {
     setDeleting(true);
     try {
       await api.delete(`/agents/${id}`);
-      enqueueSnackbar('Agent dihapus.', { variant: 'success' });
+      enqueueSnackbar(t('Agent dihapus.'), { variant: 'success' });
       navigate('/agents', { replace: true });
     } catch {
-      enqueueSnackbar('Gagal menghapus agent.', { variant: 'error' });
+      enqueueSnackbar(t('Gagal menghapus agent.'), { variant: 'error' });
       setDeleting(false);
     }
   };
@@ -733,7 +748,7 @@ export default function AgentDetail() {
         onClick={() => navigate('/agents')}
         sx={{ mb: 2 }}
       >
-        Kembali
+        {t('Kembali')}
       </Button>
 
       <Stack
@@ -766,14 +781,19 @@ export default function AgentDetail() {
           <Typography
             variant="body2"
             color="text.secondary"
-            sx={{ fontFamily: (t) => t.typography.fontFamilyMono }}
+            sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono }}
           >
             {targetLabel(agent)}
             {agent.ipAddress ? ` · ${agent.ipAddress}` : ''}
           </Typography>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-            OS: {[agent.distro || agent.os_info?.distro || agent.os_info?.name, agent.distroVersion || agent.os_info?.distroVersion].filter(Boolean).join(' ' ) || 'Belum terdeteksi'}
-            {' · '}Kernel: {agent.kernel || agent.os_info?.kernel || 'Belum terdeteksi'}
+            {t('OS: {os} · Kernel: {kernel}', {
+              os:
+                [agent.distro || agent.os_info?.distro || agent.os_info?.name, agent.distroVersion || agent.os_info?.distroVersion]
+                  .filter(Boolean)
+                  .join(' ') || t('Belum terdeteksi'),
+              kernel: agent.kernel || agent.os_info?.kernel || t('Belum terdeteksi'),
+            })}
             {agent.arch || agent.os_info?.arch ? ` · ${agent.arch || agent.os_info?.arch}` : ''}
           </Typography>
           {agent.tags?.length ? (
@@ -789,22 +809,22 @@ export default function AgentDetail() {
           spacing={1}
           sx={{ flexShrink: 0, flexWrap: 'wrap', alignSelf: { xs: 'flex-start', sm: 'auto' } }}
         >
-          <Tooltip title={agent.isActive ? 'Nonaktifkan' : 'Aktifkan'}>
+          <Tooltip title={agent.isActive ? t('Nonaktifkan') : t('Aktifkan')}>
             <IconButton onClick={handleToggle}>
               {agent.isActive ? <PauseRoundedIcon /> : <PlayArrowRoundedIcon />}
             </IconButton>
           </Tooltip>
-          <Tooltip title="Ubah">
+          <Tooltip title={t('Ubah')}>
             <IconButton onClick={() => setEditOpen(true)}>
               <EditRoundedIcon />
             </IconButton>
           </Tooltip>
-          <Tooltip title="Token Baru">
+          <Tooltip title={t('Token Baru')}>
             <IconButton onClick={handleRegenerateToken}>
               <VpnKeyRoundedIcon />
             </IconButton>
           </Tooltip>
-          <Tooltip title="Hapus">
+          <Tooltip title={t('Hapus')}>
             <IconButton color="error" onClick={() => setDeleteOpen(true)}>
               <DeleteRoundedIcon />
             </IconButton>
@@ -817,7 +837,7 @@ export default function AgentDetail() {
         <StatCard label="Memori" value={formatPercent(current.memoryPercent)} />
         <StatCard label="Disk" value={formatPercent(current.diskPercent)} />
         <StatCard label="Load Average" value={loadAverageLabel} />
-        <StatCard label="Uptime" value={formatUptime(current.uptimeSeconds)} />
+        <StatCard label="Uptime" value={formatUptime(current.uptimeSeconds, t)} />
         <StatCard label="Proses" value={current.processCount ?? '—'} />
       </Stack>
 
@@ -831,7 +851,7 @@ export default function AgentDetail() {
       </Stack>
 
       <Typography variant="h6" sx={{ mb: 1.5 }}>
-        Perangkat & Penyimpanan
+        {t('Perangkat & Penyimpanan')}
       </Typography>
       <Paper variant="outlined" sx={{ mb: 3, p: 2 }}>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ flexWrap: 'wrap', gap: 2 }}>
@@ -839,32 +859,32 @@ export default function AgentDetail() {
             <Typography variant="caption" color="text.secondary">CPU</Typography>
             <Typography variant="body1" fontWeight={600}>{hardware.cpuModel || agent.distro || '—'}</Typography>
             <Typography variant="body2" color="text.secondary">
-              {hardware.cpuCores ? `${hardware.cpuCores} core` : 'CPU terdeteksi'}
+              {hardware.cpuCores ? `${hardware.cpuCores} core` : t('CPU terdeteksi')}
             </Typography>
           </Box>
           <Box sx={{ flex: 1, minWidth: 180 }}>
-            <Typography variant="caption" color="text.secondary">Memori</Typography>
-            <Typography variant="body1" fontWeight={600}>{hardware.memoryTotalMb ? `${(hardware.memoryTotalMb / 1024).toFixed(1)} GB` : 'Belum terdeteksi'}</Typography>
+            <Typography variant="caption" color="text.secondary">{t('Memori')}</Typography>
+            <Typography variant="body1" fontWeight={600}>{hardware.memoryTotalMb ? `${(hardware.memoryTotalMb / 1024).toFixed(1)} GB` : t('Belum terdeteksi')}</Typography>
             <Typography variant="body2" color="text.secondary">
-              Pemakaian saat ini: {formatPercent(current.memoryPercent)}
+              {t('Pemakaian saat ini:')} {formatPercent(current.memoryPercent)}
             </Typography>
           </Box>
           <Box sx={{ flex: 1, minWidth: 180 }}>
-            <Typography variant="caption" color="text.secondary">Penyimpanan</Typography>
+            <Typography variant="caption" color="text.secondary">{t('Penyimpanan')}</Typography>
             <Typography variant="body1" fontWeight={600}>{hardware.diskTotalGb ? `${Number(hardware.diskTotalGb).toFixed(1)} GB` : formatStorageGb(current.diskUsedGb)}</Typography>
             <Typography variant="body2" color="text.secondary">
-              Terpakai sekarang: {formatStorageGb(current.diskUsedGb)}
+              {t('Terpakai sekarang:')} {formatStorageGb(current.diskUsedGb)}
             </Typography>
           </Box>
         </Stack>
         {(hardware.storage?.length || 0) > 0 && (
           <Box sx={{ mt: 2 }}>
-            <Typography variant="subtitle2" sx={{ mb: 1 }}>HDD / SSD</Typography>
+            <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('HDD / SSD')}</Typography>
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ flexWrap: 'wrap', gap: 2 }}>
               {hardware.storage.slice(0, 4).map((device) => (
                 <Box key={`${device.name}-${device.size}`} sx={{ flex: '1 1 180px', p: 1.5, borderRadius: 2, bgcolor: 'action.hover' }}>
-                  <Typography variant="body2" fontWeight={600}>{formatStorageLabel(device)}</Typography>
-                  <Typography variant="caption" color="text.secondary">{device.name || 'Disk'} · {device.size || 'ukuran tidak tersedia'}</Typography>
+                  <Typography variant="body2" fontWeight={600}>{formatStorageLabel(device, t)}</Typography>
+                  <Typography variant="caption" color="text.secondary">{device.name || t('Disk')} · {device.size || t('ukuran tidak tersedia')}</Typography>
                 </Box>
               ))}
             </Stack>
@@ -873,7 +893,7 @@ export default function AgentDetail() {
       </Paper>
 
       <Paper variant="outlined" sx={{ mb: 3, p: 2 }}>
-        <Typography variant="subtitle2" sx={{ mb: 1.5 }}>Pemakaian HDD / SSD (GB)</Typography>
+        <Typography variant="subtitle2" sx={{ mb: 1.5 }}>{t('Pemakaian HDD / SSD (GB)')}</Typography>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ flexWrap: 'wrap', gap: 2 }}>
           <StatCard label="Hari ini" value={storageSummary.day == null ? '—' : formatNumber(storageSummary.day, 1)} />
           <StatCard label="Bulan ini" value={storageSummary.month == null ? '—' : formatNumber(storageSummary.month, 1)} />
@@ -883,24 +903,24 @@ export default function AgentDetail() {
       </Paper>
 
       <Typography variant="h6" sx={{ mb: 1.5 }}>
-        Status Service
+        {t('Status Service')}
       </Typography>
       <Paper variant="outlined" sx={{ mb: 3 }}>
         {/* Service init (systemd / OpenRC) */}
         {!agent.currentServices || agent.currentServices.source === 'none' || !agent.currentServices.checkedAt ? (
           <Box sx={{ textAlign: 'center', py: 4 }}>
             <Typography color="text.secondary">
-              Belum ada data service. Pastikan agent berjalan di host dengan systemd atau OpenRC.
+              {t('Belum ada data service. Pastikan agent berjalan di host dengan systemd atau OpenRC.')}
             </Typography>
           </Box>
         ) : agent.currentServices.failed.length === 0 ? (
           <Stack direction="row" spacing={1.5} alignItems="center" sx={{ px: 2.5, py: 2 }}>
             <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'status.up' }} />
             <Typography variant="body2">
-              Semua service berjalan normal ({agent.currentServices.source}).
+              {t('Semua service berjalan normal ({source}).', { source: agent.currentServices.source })}
             </Typography>
             <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto' }}>
-              Dicek {new Date(agent.currentServices.checkedAt).toLocaleString('id-ID')}
+              {t('Dicek {time}', { time: new Date(agent.currentServices.checkedAt).toLocaleString(locale) })}
             </Typography>
           </Stack>
         ) : (
@@ -909,14 +929,17 @@ export default function AgentDetail() {
               direction="row"
               spacing={1.5}
               alignItems="center"
-              sx={{ px: 2.5, py: 1.5, borderBottom: (t) => `1px solid ${t.palette.surface.line}` }}
+              sx={{ px: 2.5, py: 1.5, borderBottom: (theme) => `1px solid ${theme.palette.surface.line}` }}
             >
               <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'status.down' }} />
               <Typography variant="body2" fontWeight={600}>
-                {agent.currentServices.failed.length} service gagal ({agent.currentServices.source})
+                {t('{n} service gagal ({source})', {
+                  n: agent.currentServices.failed.length,
+                  source: agent.currentServices.source,
+                })}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto' }}>
-                Dicek {new Date(agent.currentServices.checkedAt).toLocaleString('id-ID')}
+                {t('Dicek {time}', { time: new Date(agent.currentServices.checkedAt).toLocaleString(locale) })}
               </Typography>
             </Stack>
             {agent.currentServices.failed.map((svc) => (
@@ -925,12 +948,12 @@ export default function AgentDetail() {
                 direction={{ xs: 'column', sm: 'row' }}
                 spacing={1}
                 alignItems={{ xs: 'flex-start', sm: 'center' }}
-                sx={{ px: 2.5, py: 1.25, borderBottom: (t) => `1px solid ${t.palette.surface.line}`, '&:last-of-type': { borderBottom: 'none' } }}
+                sx={{ px: 2.5, py: 1.25, borderBottom: (theme) => `1px solid ${theme.palette.surface.line}`, '&:last-of-type': { borderBottom: 'none' } }}
               >
                 <Typography
                   variant="body2"
                   fontWeight={600}
-                  sx={{ fontFamily: (t) => t.typography.fontFamilyMono, wordBreak: 'break-all' }}
+                  sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, wordBreak: 'break-all' }}
                 >
                   {svc.name}
                 </Typography>
@@ -939,7 +962,7 @@ export default function AgentDetail() {
                   label={svc.state || 'failed'}
                   color="error"
                   variant="outlined"
-                  sx={{ fontFamily: (t) => t.typography.fontFamilyMono, fontSize: '0.65rem' }}
+                  sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, fontSize: '0.65rem' }}
                 />
                 {svc.description && (
                   <Typography variant="caption" color="text.secondary">
@@ -958,11 +981,11 @@ export default function AgentDetail() {
           agent.currentServices?.proxmox) && (
           <Box
             sx={{
-              borderTop: (t) => `1px solid ${t.palette.surface.line}`,
+              borderTop: (theme) => `1px solid ${theme.palette.surface.line}`,
             }}
           >
             <Typography variant="subtitle2" sx={{ px: 2.5, pt: 2 }}>
-              Container & Virtualisasi
+              {t('Container & Virtualisasi')}
             </Typography>
             <PlatformSection
               title="Docker"
@@ -986,7 +1009,7 @@ export default function AgentDetail() {
               title="Proxmox VE"
               subtitle={
                 agent.currentServices?.proxmox?.kind
-                  ? `Guest (${agent.currentServices.proxmox.kind})`
+                  ? t('Guest ({kind})', { kind: agent.currentServices.proxmox.kind })
                   : 'Guest'
               }
               platform={
@@ -1005,7 +1028,7 @@ export default function AgentDetail() {
         alignItems="center"
         sx={{ mb: 1.5 }}
       >
-        <Typography variant="h6">Grafik Metrik</Typography>
+        <Typography variant="h6">{t('Grafik Metrik')}</Typography>
         <ToggleButtonGroup
           size="small"
           exclusive
@@ -1014,7 +1037,7 @@ export default function AgentDetail() {
         >
           {RANGES.map((r) => (
             <ToggleButton key={r.value} value={r.value}>
-              {r.label}
+              {t(r.label)}
             </ToggleButton>
           ))}
         </ToggleButtonGroup>
@@ -1062,13 +1085,13 @@ export default function AgentDetail() {
       </Box>
 
       <Typography variant="h6" sx={{ mb: 1.5 }}>
-        Insiden
+        {t('Insiden')}
       </Typography>
       <Box ref={incidentSectionRef} sx={{ scrollMarginTop: 16 }}>
         <Paper variant="outlined" sx={{ mb: 1 }}>
           {incidents.length === 0 ? (
             <Box sx={{ textAlign: 'center', py: 4 }}>
-              <Typography color="text.secondary">Belum ada insiden tercatat.</Typography>
+              <Typography color="text.secondary">{t('Belum ada insiden tercatat.')}</Typography>
             </Box>
           ) : (
             incidents.map((incident) => <IncidentRow key={incident._id} incident={incident} />)
@@ -1093,11 +1116,11 @@ export default function AgentDetail() {
           sx={{ mb: 1.5 }}
         >
           <Box>
-            <Typography variant="h6">Log Agent</Typography>
+            <Typography variant="h6">{t('Log Agent')}</Typography>
             {/* Retensi diatur server lewat AGENT_LOG_RETENTION_DAYS (index TTL),
                 jadi log lama hilang sendiri dan tidak memenuhi storage. */}
             <Typography variant="caption" color="text.secondary">
-              Log lama (default 7 hari) dihapus otomatis oleh server.
+              {t('Log lama (default 7 hari) dihapus otomatis oleh server.')}
             </Typography>
           </Box>
           <TextField
@@ -1113,7 +1136,7 @@ export default function AgentDetail() {
           >
             {LOG_LEVELS.map((l) => (
               <MenuItem key={l.value} value={l.value}>
-                {l.label}
+                {t(l.label)}
               </MenuItem>
             ))}
           </TextField>
@@ -1121,7 +1144,7 @@ export default function AgentDetail() {
         <Paper variant="outlined" sx={{ mb: 2, overflow: 'hidden' }}>
           {logs.length === 0 ? (
             <Box sx={{ textAlign: 'center', py: 4 }}>
-              <Typography color="text.secondary">Belum ada log.</Typography>
+              <Typography color="text.secondary">{t('Belum ada log.')}</Typography>
             </Box>
           ) : (
             logs.map((log) => (
@@ -1130,7 +1153,7 @@ export default function AgentDetail() {
                 sx={{
                   px: { xs: 1.5, sm: 2 },
                   py: 1,
-                  borderBottom: (t) => `1px solid ${t.palette.surface.line}`,
+                  borderBottom: (theme) => `1px solid ${theme.palette.surface.line}`,
                   '&:last-of-type': { borderBottom: 'none' },
                 }}
               >
@@ -1144,7 +1167,7 @@ export default function AgentDetail() {
                     size="small"
                     label={log.level.toUpperCase()}
                     sx={{
-                      fontFamily: (t) => t.typography.fontFamilyMono,
+                      fontFamily: (theme) => theme.typography.fontFamilyMono,
                       fontSize: '0.6rem',
                       color: LEVEL_COLOR[log.level] || 'text.secondary',
                     }}
@@ -1152,16 +1175,16 @@ export default function AgentDetail() {
                   <Typography
                     variant="caption"
                     color="text.secondary"
-                    sx={{ fontFamily: (t) => t.typography.fontFamilyMono, minWidth: 0 }}
+                    sx={{ fontFamily: (theme) => theme.typography.fontFamilyMono, minWidth: 0 }}
                   >
-                    {new Date(log.loggedAt).toLocaleString('id-ID')}
+                    {new Date(log.loggedAt).toLocaleString(locale)}
                     {log.source ? ` · ${log.source}` : ''}
                   </Typography>
                 </Stack>
                 <Typography
                   variant="body2"
                   sx={{
-                    fontFamily: (t) => t.typography.fontFamilyMono,
+                    fontFamily: (theme) => theme.typography.fontFamilyMono,
                     whiteSpace: 'pre-wrap',
                     wordBreak: 'break-word',
                     overflowWrap: 'anywhere',
@@ -1195,9 +1218,11 @@ export default function AgentDetail() {
 
       <ConfirmDialog
         open={deleteOpen}
-        title="Hapus Agent"
-        description={`Hapus agent "${agent.name}"? Semua metrik, insiden, dan log terkait akan dihapus.`}
-        confirmLabel="Hapus"
+        title={t('Hapus Agent')}
+        description={t('Hapus agent "{name}"? Semua metrik, insiden, dan log terkait akan dihapus.', {
+          name: agent.name,
+        })}
+        confirmLabel={t('Hapus')}
         destructive
         loading={deleting}
         onConfirm={handleDelete}
