@@ -51,6 +51,30 @@ const env = {
   // long-expiring certificate doesn't spam every channel on every check.
   SSL_RENOTIFY_INTERVAL_HOURS: parseInt(process.env.SSL_RENOTIFY_INTERVAL_HOURS, 10) || 24,
 
+  // --- Backup & Restore database ---
+  // Secret untuk menurunkan kunci enkripsi AES-256-GCM berkas backup.
+  // Berkas backup TIDAK PERNAH ditulis dalam bentuk polos: seluruh isinya
+  // (termasuk hash kata sandi pengguna) dienkripsi, sehingga berkas yang
+  // bocor dari folder unduhan tetap tidak bisa dibaca tanpa secret ini.
+  //
+  // Kosong = diturunkan otomatis dari JWT_REFRESH_SECRET dengan label domain
+  // tersendiri (pola yang sama dengan kunci captcha di routes/auth.routes.js).
+  // Sengaja tidak pernah sama dengan kunci JWT mana pun.
+  //
+  // CATATAN OPERASIONAL: mengubah nilai ini membuat berkas backup lama TIDAK
+  // bisa dipulihkan lagi. Isi dengan nilai acak tetap (openssl rand -hex 32)
+  // bila Anda ingin berkas backup portabel antar instance/rebuild.
+  BACKUP_SECRET: process.env.BACKUP_SECRET || '',
+
+  // Batas ukuran berkas backup yang boleh diunggah untuk dipulihkan.
+  BACKUP_MAX_IMPORT_BYTES: Math.max(1, parseInt(process.env.BACKUP_MAX_IMPORT_BYTES, 10) || 64 * 1024 * 1024),
+
+  // Saklar utama fitur backup/restore. Saat false, rute /api/backup tidak
+  // didaftarkan sama sekali (404, bukan 403) sehingga keberadaan endpoint
+  // berkuasa ini tidak terungkap. Default menyala karena fitur ini sudah
+  // dilindungi superadmin + re-autentikasi kata sandi.
+  ENABLE_BACKUP: process.env.ENABLE_BACKUP !== 'false',
+
   TRUST_PROXY: process.env.TRUST_PROXY === 'true',
 
   // --- Migrations & seeding ---

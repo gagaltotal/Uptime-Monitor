@@ -178,7 +178,11 @@ export default function MathCaptcha({ onChange, disabled = false, error: externa
             placeholder={t('Hasil')}
             inputProps={{
               inputMode: 'numeric',
-              pattern: '[0-9-]*',
+              // Tanda hubung WAJIB di-escape: atribut pattern kini dikompilasi
+              // dengan flag RegExp "v", di mana "-" mentah di akhir character
+              // class dianggap tidak valid ("Invalid character class") dan
+              // memunculkan SyntaxError di console browser.
+              pattern: '[0-9\\-]*',
               autoComplete: 'off',
               maxLength: 5,
               'aria-label': t('Jawab captcha'),

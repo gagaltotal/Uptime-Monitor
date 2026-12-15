@@ -34,7 +34,9 @@ const corsMiddleware = cors({
   },
   credentials: true,
   methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  // X-Backup-Request membawa metadata (kata sandi re-auth + mode restore)
+  // untuk unggahan berkas backup — lihat routes/backup.routes.js.
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Backup-Request'],
 });
 
 // --- Rate limiting ---
@@ -67,6 +69,19 @@ const setupLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Endpoint backup/restore database. Keduanya operasi berat (membaca/menulis
+// SELURUH koleksi) dan yang satu destruktif, jadi dibatasi jauh lebih ketat
+// daripada API biasa: 5 percobaan per 15 menit per IP. Ini juga yang membuat
+// tebakan kata sandi lewat fitur re-autentikasi backup menjadi tidak praktis.
+const backupLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: false,
+  message: { message: 'Terlalu banyak permintaan backup/restore, coba lagi nanti.' },
+});
+
 // --- NoSQL injection hardening ---
 // Strips any request key starting with "$" or containing "." from
 // body/params/query (e.g. blocks {"email": {"$gt": ""}} style operator
@@ -89,6 +104,7 @@ module.exports = {
   apiLimiter,
   authLimiter,
   setupLimiter,
+  backupLimiter,
   mongoSanitizeMiddleware,
   hppMiddleware,
 };

@@ -43,6 +43,17 @@ services:
       SSL_TICK_INTERVAL_MS: ${SSL_TICK_INTERVAL_MS:-30000}
       SSL_WARN_THRESHOLD_DAYS: ${SSL_WARN_THRESHOLD_DAYS:-14}
       SSL_RENOTIFY_INTERVAL_HOURS: ${SSL_RENOTIFY_INTERVAL_HOURS:-24}
+      # --- Backup & Restore database (/api/backup, khusus superadmin) ---
+      # Secret khusus untuk kunci enkripsi berkas backup. Kosong = diturunkan
+      # dari JWT_REFRESH_SECRET (berkas lama ikut rusak bila secret itu diganti).
+      # Isi dengan `openssl rand -hex 32` agar backup tetap terbaca walau
+      # JWT_REFRESH_SECRET dirotasi.
+      BACKUP_SECRET: ${BACKUP_SECRET:-}
+      # Batas ukuran berkas backup yang boleh diimpor. Harus <= client_max_body_size
+      # di frontend/nginx.conf (64m).
+      BACKUP_MAX_IMPORT_BYTES: ${BACKUP_MAX_IMPORT_BYTES:-67108864}
+      # Saklar fitur: "false" menghapus seluruh rute /api/backup (404, bukan 403).
+      ENABLE_BACKUP: ${ENABLE_BACKUP:-true}
       TRUST_PROXY: "true"
       AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
       SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Administrator}

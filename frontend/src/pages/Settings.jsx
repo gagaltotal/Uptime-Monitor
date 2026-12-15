@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Avatar,
@@ -9,6 +9,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Divider,
   FormControl,
   FormControlLabel,
   IconButton,
@@ -28,6 +29,9 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import DeleteRoundedIcon from '@mui/icons-material/DeleteRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import ScienceRoundedIcon from '@mui/icons-material/ScienceRounded';
+import CloudDownloadRoundedIcon from '@mui/icons-material/CloudDownloadRounded';
+import CloudUploadRoundedIcon from '@mui/icons-material/CloudUploadRounded';
+import LockRoundedIcon from '@mui/icons-material/LockRounded';
 import { useSnackbar } from 'notistack';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -46,10 +50,10 @@ export default function Settings() {
   const { t } = useLanguage();
   const [tab, setTab] = useState(0);
 
-  // Tab "Pengguna" hanya relevan untuk superadmin; menyembunyikannya lebih
-  // jelas daripada menampilkannya lalu gagal memuat data.
+  // Tab "Pengguna" dan "Backup" hanya relevan untuk superadmin; menyembunyikannya
+  // lebih jelas daripada menampilkannya lalu gagal memuat data.
   const tabs = isSuperAdmin
-    ? ['Notifikasi', 'Akun', 'Pengguna']
+    ? ['Notifikasi', 'Akun', 'Pengguna', 'Backup']
     : ['Notifikasi', 'Akun'];
 
   return (
@@ -72,6 +76,7 @@ export default function Settings() {
       {tab === 0 && <NotificationsTab />}
       {tab === 1 && <AccountTab />}
       {tab === 2 && isSuperAdmin && <UsersTab />}
+      {tab === 3 && isSuperAdmin && <BackupTab />}
     </Box>
   );
 }
@@ -982,5 +987,393 @@ function UsersTab() {
         onClose={() => setDeleteTarget(null)}
       />
     </Box>
+  );
+}
+
+// --- Tab: Backup ---------------------------------------------------------
+// Ekspor/impor seluruh database MongoDB sebagai satu berkas terenkripsi.
+// Kata sandi konfirmasi dikirim lewat header (bukan query string) supaya tidak
+// pernah tercatat di access log, dan hanya disimpan di memori komponen ini —
+// tidak pernah ditulis ke localStorage/sessionStorage.
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  const value = bytes / 1024 ** i;
+  return `${value >= 10 || i === 0 ? Math.round(value) : value.toFixed(1)} ${units[i]}`;
+}
+
+// btoa hanya menerima karakter latin1, jadi string diubah ke byte UTF-8 dulu
+// agar kata sandi dengan karakter non-ASCII tetap terkirim utuh.
+function encodeBackupHeader(payload) {
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  let binary = '';
+  bytes.forEach((b) => {
+    binary += String.fromCharCode(b);
+  });
+  return btoa(binary);
+}
+
+// Respons galat bisa berupa JSON biasa ATAU Blob (karena permintaannya meminta
+// responseType blob) — keduanya perlu ditangani agar pesan asli backend tampil.
+async function readApiMessage(err) {
+  const data = err?.response?.data;
+  if (data && typeof Blob !== 'undefined' && data instanceof Blob) {
+    try {
+      return JSON.parse(await data.text())?.message;
+    } catch {
+      return undefined;
+    }
+  }
+  return data?.message;
+}
+
+function humanDate(value) {
+  if (!value) return '-';
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? '-' : parsed.toLocaleString();
+}
+
+function BackupTab() {
+  const { enqueueSnackbar } = useSnackbar();
+  const { t } = useLanguage();
+  const fileInputRef = useRef(null);
+
+  const [info, setInfo] = useState(null);
+  const [infoError, setInfoError] = useState('');
+
+  // Satu kata sandi dipakai untuk ekspor maupun impor; hilang begitu tab
+  // ditinggalkan (state komponen di-reset saat unmount).
+  const [password, setPassword] = useState('');
+  const [exporting, setExporting] = useState(false);
+
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [inspecting, setInspecting] = useState(false);
+  const [fileError, setFileError] = useState('');
+  const [mode, setMode] = useState('merge');
+  const [confirmReplace, setConfirmReplace] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [result, setResult] = useState(null);
+
+  useEffect(() => {
+    api
+      .get('/backup/info')
+      .then((r) => setInfo(r.data.backup))
+      .catch(() => setInfoError(t('Fitur backup tidak tersedia di server ini.')));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleExport = async () => {
+    if (!password) return;
+    setExporting(true);
+    try {
+      const res = await api.get('/backup/export', {
+        headers: { 'X-Backup-Request': encodeBackupHeader({ password }) },
+        responseType: 'blob',
+        timeout: 0, // backup besar wajar butuh lebih dari batas default 30s
+      });
+      const filename = res.headers['x-backup-filename'] || 'uptime-backup.enc.json';
+      const url = URL.createObjectURL(res.data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      enqueueSnackbar(t('Backup berhasil diunduh.'), { variant: 'success' });
+    } catch (err) {
+      const message = await readApiMessage(err);
+      enqueueSnackbar(message || t('Gagal mengunduh backup.'), { variant: 'error' });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleFileChange = async (event) => {
+    const picked = event.target.files?.[0] || null;
+    // Reset value input supaya berkas yang sama bisa dipilih lagi setelah gagal.
+    event.target.value = '';
+    setPreview(null);
+    setResult(null);
+    setFileError('');
+    setFile(null);
+    if (!picked) return;
+
+    // Batas ukuran juga ditegakkan di backend; ini hanya agar pengguna tahu
+    // lebih awal tanpa harus menunggu unggahan besar gagal.
+    if (info?.maxImportBytes && picked.size > info.maxImportBytes) {
+      setFileError(t('Ukuran berkas melebihi batas {size}.', { size: formatBytes(info.maxImportBytes) }));
+      return;
+    }
+    if (!password) {
+      setFileError(t('Isi kata sandi konfirmasi sebelum memilih berkas backup.'));
+      return;
+    }
+
+    setFile(picked);
+    setInspecting(true);
+    try {
+      // Pratinjau: backend hanya membaca berkas, tidak menulis apa pun.
+      const res = await api.post('/backup/inspect', picked, {
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'X-Backup-Request': encodeBackupHeader({ password }),
+        },
+        timeout: 0,
+      });
+      setPreview(res.data.summary);
+    } catch (err) {
+      const message = await readApiMessage(err);
+      setFile(null);
+      setFileError(message || t('Berkas backup tidak dapat dibaca.'));
+    } finally {
+      setInspecting(false);
+    }
+  };
+
+  const runImport = async () => {
+    setConfirmReplace(false);
+    setImporting(true);
+    try {
+      const res = await api.post('/backup/import', file, {
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'X-Backup-Request': encodeBackupHeader({ password, mode }),
+        },
+        timeout: 0,
+      });
+      setResult(res.data.result);
+      enqueueSnackbar(res.data.message || t('Restore selesai.'), {
+        variant: res.data.result?.totalErrors ? 'warning' : 'success',
+      });
+    } catch (err) {
+      const message = await readApiMessage(err);
+      enqueueSnackbar(message || t('Gagal memulihkan backup.'), { variant: 'error' });
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleRestore = () => {
+    if (!file || !preview || !password || importing) return;
+    // Mode "replace" menghapus data yang tidak ada di berkas, jadi selalu
+    // dikonfirmasi ulang lewat dialog destruktif.
+    if (mode === 'replace') {
+      setConfirmReplace(true);
+      return;
+    }
+    runImport();
+  };
+
+  const busy = exporting || inspecting || importing;
+
+  if (infoError) {
+    return <Alert severity="warning">{infoError}</Alert>;
+  }
+
+  return (
+    <Stack spacing={3} sx={{ maxWidth: 720 }}>
+      <Alert severity="info" icon={<LockRoundedIcon fontSize="inherit" />}>
+        {t(
+          'Berkas backup memuat seluruh isi database — termasuk data pengguna — sehingga selalu dienkripsi AES-256-GCM dan hanya dapat dibuka oleh instance dengan kunci yang sama. Simpan berkas ini di tempat yang aman.'
+        )}
+      </Alert>
+
+      <Paper variant="outlined" sx={{ p: 3 }}>
+        <Typography variant="h6" sx={{ mb: 2 }}>
+          {t('Kata Sandi Konfirmasi')}
+        </Typography>
+        <Stack spacing={2}>
+          <TextField
+            label={t('Kata Sandi Akun Anda')}
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            helperText={t(
+              'Wajib untuk setiap ekspor dan impor, sebagai lapisan keamanan tambahan di atas sesi login.'
+            )}
+            autoComplete="current-password"
+            fullWidth
+          />
+          {info && (
+            <Box>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                {t('Sumber kunci')}: {info.keySource === 'dedicated' ? t('BACKUP_SECRET (khusus)') : t('Turunan JWT_REFRESH_SECRET')}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                {t('Sidik kunci')}: <code>{info.keyFingerprint}</code> · {t('Koleksi')}:{' '}
+                {info.collections.length} · {t('Batas unggah')}: {formatBytes(info.maxImportBytes)}
+              </Typography>
+            </Box>
+          )}
+        </Stack>
+      </Paper>
+
+      <Paper variant="outlined" sx={{ p: 3 }}>
+        <Typography variant="h6" sx={{ mb: 1 }}>
+          {t('Ekspor Backup')}
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          {t('Unduh seluruh database sebagai satu berkas terenkripsi.')}
+        </Typography>
+        <Button
+          variant="contained"
+          startIcon={<CloudDownloadRoundedIcon />}
+          onClick={handleExport}
+          disabled={busy || !password}
+        >
+          {exporting ? t('Menyiapkan berkas…') : t('Unduh Backup')}
+        </Button>
+      </Paper>
+
+      <Paper variant="outlined" sx={{ p: 3 }}>
+        <Typography variant="h6" sx={{ mb: 1 }}>
+          {t('Impor / Pulihkan')}
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          {t('Pulihkan database dari berkas backup yang dibuat oleh instance dengan kunci yang sama.')}
+        </Typography>
+
+        <Stack spacing={2.5}>
+          <Box>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,.enc,.enc.json,application/octet-stream,application/json"
+              onChange={handleFileChange}
+              style={{ display: 'none' }}
+            />
+            <Button
+              variant="outlined"
+              startIcon={<CloudUploadRoundedIcon />}
+              onClick={() => fileInputRef.current?.click()}
+              disabled={busy}
+            >
+              {t('Pilih Berkas Backup')}
+            </Button>
+            {file && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                {file.name} · {formatBytes(file.size)}
+              </Typography>
+            )}
+            {fileError && (
+              <Alert severity="error" sx={{ mt: 1.5 }}>
+                {fileError}
+              </Alert>
+            )}
+            {inspecting && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                {t('Memeriksa berkas…')}
+              </Typography>
+            )}
+          </Box>
+
+          {preview && (
+            <Alert severity="success">
+              <Typography variant="body2" fontWeight={600}>
+                {t('Berkas valid. Dibuat pada {date}.', { date: humanDate(preview.createdAt) })}
+              </Typography>
+              <Typography variant="body2">
+                {t('{count} dokumen dari {collections} koleksi siap dipulihkan.', {
+                  count: preview.totalDocuments,
+                  collections: preview.collections.length,
+                })}
+              </Typography>
+              <Box sx={{ mt: 1, display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                {preview.collections.map((c) => (
+                  <Chip
+                    key={c.name}
+                    size="small"
+                    variant={c.recognized ? 'outlined' : 'filled'}
+                    color={c.recognized ? 'default' : 'warning'}
+                    label={`${c.name} · ${c.documents}`}
+                    title={c.recognized ? undefined : t('Koleksi tidak dikenal, akan dilewati.')}
+                    sx={{ fontSize: '0.7rem' }}
+                  />
+                ))}
+              </Box>
+            </Alert>
+          )}
+
+          {preview && (
+            <>
+              <Divider />
+              <FormControl fullWidth>
+                <InputLabel id="backup-mode-label">{t('Mode Pemulihan')}</InputLabel>
+                <Select
+                  labelId="backup-mode-label"
+                  label={t('Mode Pemulihan')}
+                  value={mode}
+                  onChange={(e) => setMode(e.target.value)}
+                  disabled={busy}
+                >
+                  <MenuItem value="merge">
+                    <Box sx={{ py: 0.25 }}>
+                      <Typography variant="body2" fontWeight={600}>
+                        {t('Gabungkan')}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {t('Timpa dokumen dengan _id yang sama, biarkan sisanya tetap ada.')}
+                      </Typography>
+                    </Box>
+                  </MenuItem>
+                  <MenuItem value="replace">
+                    <Box sx={{ py: 0.25 }}>
+                      <Typography variant="body2" fontWeight={600}>
+                        {t('Ganti Total')}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {t('Kosongkan koleksi lalu isi ulang dari berkas. Data yang tidak ada di berkas akan hilang.')}
+                      </Typography>
+                    </Box>
+                  </MenuItem>
+                </Select>
+              </FormControl>
+
+              <Button
+                variant="contained"
+                color={mode === 'replace' ? 'error' : 'primary'}
+                onClick={handleRestore}
+                disabled={busy || !password}
+                sx={{ alignSelf: 'flex-start' }}
+              >
+                {importing ? t('Memulihkan…') : t('Pulihkan Sekarang')}
+              </Button>
+            </>
+          )}
+
+          {result && (
+            <Alert severity={result.totalErrors ? 'warning' : 'success'}>
+              <Typography variant="body2" fontWeight={600}>
+                {t('Pemulihan selesai: {docs} dokumen, {errors} kegagalan.', {
+                  docs: result.totalDocuments,
+                  errors: result.totalErrors,
+                })}
+              </Typography>
+              {result.collections.map((c) => (
+                <Typography key={c.collection} variant="caption" sx={{ display: 'block' }}>
+                  {c.collection}: {c.documents}
+                  {c.errors.length > 0 ? ` · ${t('gagal')}: ${c.errors.join('; ')}` : ''}
+                </Typography>
+              ))}
+            </Alert>
+          )}
+        </Stack>
+      </Paper>
+
+      <ConfirmDialog
+        open={confirmReplace}
+        title="Ganti total seluruh database?"
+        description="Semua data yang tidak ada di dalam berkas backup akan dihapus permanen. Tindakan ini tidak dapat dibatalkan."
+        confirmLabel="Ya, ganti total"
+        destructive
+        loading={importing}
+        onConfirm={runImport}
+        onClose={() => setConfirmReplace(false)}
+      />
+    </Stack>
   );
 }

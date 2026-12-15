@@ -35,11 +35,16 @@ const userSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-userSchema.pre('save', async function hashPassword(next) {
-  if (!this.isModified('password')) return next();
+// PENTING (Mongoose 9): middleware async TIDAK lagi menerima argumen `next`.
+// Mongoose 9 sudah menunggu promise yang dikembalikan fungsi ini, jadi
+// memanggil `next()` di sini melempar "next is not a function" dan membuat
+// SETIAP operasi yang memicu hook save gagal dengan HTTP 500 — termasuk login
+// (registerSuccessfulLogin/registerFailedLogin), /setup, dan manajemen pengguna.
+// Cukup `return` untuk berhenti lebih awal; tidak perlu memanggil apa pun lagi.
+userSchema.pre('save', async function hashPassword() {
+  if (!this.isModified('password')) return;
   const salt = await bcrypt.genSalt(12);
   this.password = await bcrypt.hash(this.password, salt);
-  next();
 });
 
 userSchema.methods.comparePassword = function comparePassword(candidate) {

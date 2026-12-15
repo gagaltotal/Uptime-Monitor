@@ -693,6 +693,67 @@ export const EN = {
   '{d}h {h}j': '{d}d {h}h',
   '{h}j {m}m': '{h}h {m}m',
   '{m}m': '{m}m',
+
+  // ── Dialog konfirmasi keluar ───────────────────────────────────────────
+  'Keluar dari aplikasi?': 'Log out of the application?',
+  'Sesi Anda akan diakhiri dan Anda harus masuk kembali untuk mengakses dashboard.':
+    'Your session will end and you will need to sign in again to access the dashboard.',
+  'Ya, keluar': 'Yes, log out',
+  'Tetap di sini': 'Stay signed in',
+
+  // ── Tab Backup (Pengaturan) ────────────────────────────────────────────
+  Backup: 'Backup',
+  'Fitur backup tidak tersedia di server ini.': 'The backup feature is not available on this server.',
+  'Berkas backup memuat seluruh isi database — termasuk data pengguna — sehingga selalu dienkripsi AES-256-GCM dan hanya dapat dibuka oleh instance dengan kunci yang sama. Simpan berkas ini di tempat yang aman.':
+    'A backup file contains the entire database — including user data — so it is always encrypted with AES-256-GCM and can only be opened by an instance with the same key. Store this file somewhere safe.',
+  'Kata Sandi Konfirmasi': 'Confirmation Password',
+  'Kata Sandi Akun Anda': 'Your Account Password',
+  'Wajib untuk setiap ekspor dan impor, sebagai lapisan keamanan tambahan di atas sesi login.':
+    'Required for every export and import, as an extra security layer on top of your login session.',
+  'Sumber kunci': 'Key source',
+  'BACKUP_SECRET (khusus)': 'BACKUP_SECRET (dedicated)',
+  'Turunan JWT_REFRESH_SECRET': 'Derived from JWT_REFRESH_SECRET',
+  'Sidik kunci': 'Key fingerprint',
+  Koleksi: 'Collections',
+  'Batas unggah': 'Upload limit',
+  'Ekspor Backup': 'Export Backup',
+  'Unduh seluruh database sebagai satu berkas terenkripsi.':
+    'Download the entire database as a single encrypted file.',
+  'Menyiapkan berkas…': 'Preparing file…',
+  'Unduh Backup': 'Download Backup',
+  'Impor / Pulihkan': 'Import / Restore',
+  'Pulihkan database dari berkas backup yang dibuat oleh instance dengan kunci yang sama.':
+    'Restore the database from a backup file created by an instance with the same key.',
+  'Pilih Berkas Backup': 'Choose Backup File',
+  'Memeriksa berkas…': 'Inspecting file…',
+  'Berkas valid. Dibuat pada {date}.': 'Valid file. Created on {date}.',
+  '{count} dokumen dari {collections} koleksi siap dipulihkan.':
+    '{count} documents from {collections} collections are ready to restore.',
+  'Koleksi tidak dikenal, akan dilewati.': 'Unknown collection, it will be skipped.',
+  'Mode Pemulihan': 'Restore Mode',
+  Gabungkan: 'Merge',
+  'Timpa dokumen dengan _id yang sama, biarkan sisanya tetap ada.':
+    'Overwrite documents with the same _id and leave the rest untouched.',
+  'Ganti Total': 'Full Replace',
+  'Kosongkan koleksi lalu isi ulang dari berkas. Data yang tidak ada di berkas akan hilang.':
+    'Empty the collections and refill them from the file. Data not present in the file will be lost.',
+  'Memulihkan…': 'Restoring…',
+  'Pulihkan Sekarang': 'Restore Now',
+  'Pemulihan selesai: {docs} dokumen, {errors} kegagalan.':
+    'Restore finished: {docs} documents, {errors} failures.',
+  gagal: 'failed',
+  'Ganti total seluruh database?': 'Fully replace the entire database?',
+  'Semua data yang tidak ada di dalam berkas backup akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.':
+    'All data that is not in the backup file will be permanently deleted. This action cannot be undone.',
+  'Ya, ganti total': 'Yes, replace everything',
+  'Backup berhasil diunduh.': 'Backup downloaded successfully.',
+  'Gagal mengunduh backup.': 'Failed to download the backup.',
+  'Ukuran berkas melebihi batas {size}.': 'The file exceeds the {size} limit.',
+  'Isi kata sandi konfirmasi sebelum memilih berkas backup.':
+    'Enter the confirmation password before choosing a backup file.',
+  'Berkas backup tidak dapat dibaca.': 'The backup file could not be read.',
+  'Restore selesai.': 'Restore finished.',
+  'Gagal memulihkan backup.': 'Failed to restore the backup.',
 };
 
 export const DICTIONARIES = {

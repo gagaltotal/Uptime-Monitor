@@ -30,6 +30,7 @@ import { SocketProvider, useSocket } from '../../hooks/useSocket';
 import { useColorMode } from '../../main.jsx';
 import { useLanguage } from '../../context/LanguageContext.jsx';
 import AppFooter from './AppFooter';
+import ConfirmDialog from '../common/ConfirmDialog';
 
 const DRAWER_WIDTH = 240;
 
@@ -138,11 +139,26 @@ function UserMenu() {
   const { t } = useLanguage();
   const navigate = useNavigate();
   const [anchorEl, setAnchorEl] = useState(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
-  const handleLogout = async () => {
+  // Menutup menu lalu membuka dialog konfirmasi. Sesi TIDAK disentuh sampai
+  // pengguna menekan tombol konfirmasi, jadi menekan "Batal" atau menutup
+  // dialog membiarkan pengguna tetap masuk persis seperti sebelumnya.
+  const handleLogoutClick = () => {
     setAnchorEl(null);
-    await logout();
-    navigate('/login', { replace: true });
+    setConfirmOpen(true);
+  };
+
+  const handleLogoutConfirm = async () => {
+    setLoggingOut(true);
+    try {
+      await logout();
+      navigate('/login', { replace: true });
+    } finally {
+      setLoggingOut(false);
+      setConfirmOpen(false);
+    }
   };
 
   return (
@@ -167,13 +183,26 @@ function UserMenu() {
         </Box>
       </Stack>
       <Menu anchorEl={anchorEl} open={!!anchorEl} onClose={() => setAnchorEl(null)}>
-        <MenuItem onClick={handleLogout}>
+        <MenuItem onClick={handleLogoutClick}>
           <ListItemIcon>
             <LogoutRoundedIcon fontSize="small" />
           </ListItemIcon>
           {t('Keluar')}
         </MenuItem>
       </Menu>
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Keluar dari aplikasi?"
+        description="Sesi Anda akan diakhiri dan Anda harus masuk kembali untuk mengakses dashboard."
+        confirmLabel="Ya, keluar"
+        cancelLabel="Tetap di sini"
+        destructive
+        loading={loggingOut}
+        onConfirm={handleLogoutConfirm}
+        onClose={() => {
+          if (!loggingOut) setConfirmOpen(false);
+        }}
+      />
     </>
   );
 }
