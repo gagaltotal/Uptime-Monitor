@@ -41,6 +41,7 @@ Aplikasi pemantauan server & situs web **self-hosted** — alternatif open-sourc
 - **Notifikasi Discord, Slack, Telegram & Email (SMTP)** saat layanan down, pulih kembali, atau SSL akan kedaluwarsa.
 - **Halaman status publik** yang bisa dibuat dan dibagikan ke pengguna Anda (`/status/nama-halaman`).
 - **Manajemen pengguna berperan (role)** — dua tingkat akses: **Super Admin** (akses penuh, termasuk mengelola pengguna) dan **Admin** (mengelola monitor & pengaturan, tanpa manajemen pengguna). Setiap akun juga punya status **Aktif/Nonaktif** yang bisa diubah kapan saja. Lihat bagian [Peran & Status Pengguna](#peran--status-pengguna).
+- **Backup & Restore database (ekspor/impor MongoDB)** — cadangkan seluruh isi database ke satu berkas terenkripsi, dan pulihkan kembali kapan saja, langsung dari **Pengaturan → Backup** (khusus Super Admin). Berkas selalu dienkripsi **AES-256-GCM**, mendukung mode *Gabungkan* (merge) dan *Ganti Total* (replace), serta dilindungi lapisan keamanan berlapis (re-autentikasi kata sandi, rate limit, audit log). Lihat bagian [Backup & Restore Database](#backup--restore-database).
 - **Captcha matematika di halaman login** — sebelum email dan kata sandi diperiksa, pengguna wajib menjawab soal aritmetika (hanya penjumlahan, pengurangan, perkalian, dan pembagian). Jawabannya tidak pernah dikirim ke browser dan setiap soal bersifat sekali pakai. Lihat bagian [Captcha Matematika di Login](#captcha-matematika-di-login).
 - **Pemantauan melalui Agent** — pasang agen di server Anda dan dapatkan detail CPU, memori, disk, jaringan, proses, dan uptime host secara real-time. Bisa digunakan untuk memantau host yang tidak bisa diakses dari luar (di balik NAT/firewall).
 - **Pemantauan service Linux** — agent mendeteksi service systemd/OpenRC yang gagal (`failed`/`crashed`) dan menampilkan namanya di halaman detail agent, serta membuat insiden otomatis.
@@ -72,6 +73,7 @@ cp .env.example .env
 openssl rand -hex 64   # → tempel ke JWT_ACCESS_SECRET
 openssl rand -hex 64   # → tempel ke JWT_REFRESH_SECRET
 openssl rand -hex 24   # → tempel ke MONGO_ROOT_PASSWORD
+openssl rand -hex 32   # → tempel ke BACKUP_SECRET (opsional, untuk fitur backup)
 
 # 3. Edit .env dan isi ketiga nilai di atas (lihat komentar di dalam file)
 nano .env
@@ -109,6 +111,9 @@ docker compose logs -f backend   # lihat log backend (mis. debug notifikasi)
 | `SSL_TICK_INTERVAL_MS` | Opsional | Seberapa sering engine SSL memeriksa jadwal pengecekan (default `30000` ms). |
 | `SSL_WARN_THRESHOLD_DAYS` | Opsional | Ambang hari peringatan default untuk monitor SSL baru (default `14` hari). |
 | `SSL_RENOTIFY_INTERVAL_HOURS` | Opsional | Jeda minimal antar notifikasi berulang untuk insiden SSL yang sama (default `24` jam). |
+| `BACKUP_SECRET` | Disarankan (backup) | Kunci enkripsi AES-256-GCM berkas backup. Kosong = diturunkan dari `JWT_REFRESH_SECRET` (backup lama ikut tidak terbaca bila secret itu dirotasi). Isi dengan `openssl rand -hex 32`. Lihat [Backup & Restore Database](#backup--restore-database). |
+| `BACKUP_MAX_IMPORT_BYTES` | Opsional | Batas ukuran berkas backup yang boleh diimpor, dalam byte (default `67108864` = 64 MB). Harus ≤ `client_max_body_size` pada `frontend/nginx.conf`. |
+| `ENABLE_BACKUP` | Opsional | Saklar fitur backup/restore (default `true`). Set `false` untuk menghapus **seluruh** rute `/api/backup` sehingga dijawab `404` (bukan `403`). |
 | `SEED_ADMIN_EMAIL` | Opsional | Jika diisi, akun admin dibuat otomatis saat backend start (tanpa halaman `/setup`). Lihat [Seeder Admin](#seeder-admin). |
 | `SEED_ADMIN_ROLE` | Opsional | `superadmin` atau `admin`. Kosong = akun baru jadi `superadmin` dan role akun lama dipertahankan. Lihat [Memberi Role Superadmin pada Akun Lama](#memberi-role-superadmin-pada-akun-lama). |
 
@@ -244,6 +249,66 @@ Kata sandi akun tidak diubah, dan seluruh sesi login yang sedang berjalan tetap 
 
 > Perintah di atas **tidak** mengubah kata sandi, jadi akun lama Anda tetap bisa login dengan kredensial yang sama. Jika kata sandinya juga lupa, tambahkan `--force` (atau pakai `npm run seed:force`) untuk me-reset sekaligus.
 
+## Backup & Restore Database
+
+Fitur ini mencadangkan **seluruh isi database MongoDB** Anda ke **satu berkas terenkripsi**, dan memulihkannya kembali kapan saja — tanpa perlu `mongodump`/`mongorestore` dan tanpa menghentikan aplikasi. Berguna sebelum upgrade versi, sebelum mengubah konfigurasi berisiko, atau untuk memindahkan data antar server.
+
+Fitur ini berada di **Pengaturan → Backup** dan **hanya tersedia untuk akun Super Admin**.
+
+> **Berkas backup bersifat sangat sensitif.** Isinya memuat **semua** data — termasuk hash kata sandi pengguna dan token agent. Karena itu berkas **selalu dienkripsi** dan hanya bisa dibuka oleh instance dengan kunci yang sama. Perlakukan berkas backup sama rahasianya dengan berkas `.env`.
+
+### Ekspor (Backup)
+
+1. Buka **Pengaturan → Backup**.
+2. Masukkan **Kata Sandi Akun Anda** pada kolom **Kata Sandi Konfirmasi** (lihat [Lapisan Keamanan](#lapisan-keamanan) — kata sandi ini wajib untuk mencegah sesi yang dibajak mengunduh seluruh database).
+3. Klik **Unduh Backup**. Browser akan mengunduh satu berkas dengan nama seperti `uptime-backup-2026-12-15T07-05-00Z.enc.json`.
+
+Berkas berisi seluruh koleksi aplikasi (monitor, heartbeat, insiden, agent, SSL, pengguna, dsb.) dalam format Extended JSON (EJSON), sehingga tipe data asli — `ObjectId`, tanggal, angka — tetap utuh saat dipulihkan.
+
+### Impor (Restore)
+
+1. Masukkan **Kata Sandi Konfirmasi** lebih dulu.
+2. Klik **Pilih Berkas Backup** dan pilih berkas `*.enc.json` hasil ekspor. Sistem langsung **memeriksa berkas tanpa menulis apa pun** dan menampilkan pratinjau: tanggal pembuatan, jumlah dokumen, dan daftar koleksi. Koleksi yang tidak dikenali (dari versi aplikasi lain) ditandai dan akan dilewati.
+3. Pilih **Mode Pemulihan**:
+
+   | Mode | Perilaku |
+   |---|---|
+   | **Gabungkan** (*merge*) | Menimpa dokumen dengan `_id` yang sama (upsert), sisanya dipertahankan. Aman untuk menggabungkan dua instance. |
+   | **Ganti Total** (*replace*) | Mengosongkan koleksi bawaan aplikasi lalu mengisi ulang dari berkas — menghasilkan "titik waktu" persis seperti saat ekspor. **Data yang tidak ada di berkas akan hilang.** Mode ini selalu dikonfirmasi ulang lewat dialog destruktif. |
+
+4. Klik **Pulihkan Sekarang**. Setelah selesai, ringkasan per-koleksi ditampilkan (jumlah dokumen & kegagalan). Muat ulang halaman untuk melihat data terbaru.
+
+Proses impor memvalidasi **seluruh** dokumen lebih dulu sebelum menulis satu pun, sehingga berkas yang rusak tidak akan meninggalkan database setengah terisi. Operasi ini juga bertahan lama (menulis banyak koleksi sekaligus) — batas waktu nginx untuk jalur ini dinaikkan otomatis.
+
+### Lapisan Keamanan
+
+Karena endpoint ini bisa **membaca dan menimpa seluruh database**, ia dilindungi jauh lebih ketat daripada API biasa:
+
+| # | Lapisan | Penjelasan |
+|---|---|---|
+| 1 | **JWT valid** | Hanya sesi login yang sah (middleware `protect`). Akun nonaktif & token yang dibatalkan perubahan kata sandi otomatis ditolak. |
+| 2 | **Hanya Super Admin** | Middleware `requireSuperAdmin` menolak admin biasa dengan `403`, bukan sekadar disembunyikan di UI. |
+| 3 | **Stealth (tersembunyi)** | Bila `ENABLE_BACKUP=false`, seluruh rute `/api/backup` **tidak didaftarkan** sama sekali → dijawab `404` biasa (bukan `403`), sehingga keberadaan endpoint berkuasa ini tidak terungkap ke penyerang. |
+| 4 | **Rate limit ketat** | 5 percobaan / 15 menit / IP — membuat tebakan kata sandi via re-autentikasi tidak praktis. |
+| 5 | **Re-autentikasi kata sandi** | Setiap ekspor/impor wajib menyertakan **kata sandi akun** pemanggil. Sesi yang dibajak saja **tidak cukup** untuk mengunduh/menimpa database. Kata sandi dikirim lewat header (bukan query string) agar tidak tercatat di access log. |
+| 6 | **Berkas selalu terenkripsi** | **AES-256-GCM** (AEAD) dengan kunci diturunkan dari `BACKUP_SECRET`/`JWT_REFRESH_SECRET` (label domain tersendiri). GCM sekaligus menjamin **integritas**: berkas yang diubah sedikit pun gagal didekripsi. |
+| 7 | **Batas ukuran unggahan** | `BACKUP_MAX_IMPORT_BYTES` (default 64 MB), ditegakkan di backend **dan** di nginx. |
+| 8 | **Audit log** | Setiap ekspor/impor dicatat di log server lengkap dengan identitas + IP pemanggil. |
+
+Catatan: kegagalan re-autentikasi sengaja dijawab `403`/`400` (bukan `401`), agar frontend tidak salah mengira token kedaluwarsa lalu memicu refresh sesi yang tidak perlu.
+
+### Konfigurasi Backup
+
+| Variabel | Default | Keterangan |
+|---|---|---|
+| `BACKUP_SECRET` | kosong | Kunci enkripsi berkas. **Kosong** → diturunkan dari `JWT_REFRESH_SECRET`; praktis, tetapi mengganti `JWT_REFRESH_SECRET` membuat berkas backup lama tidak terbaca lagi. **Diisi** (disarankan) → backup tetap terbaca meski `JWT_REFRESH_SECRET` dirotasi. Isi dengan nilai acak tetap: `openssl rand -hex 32`. |
+| `BACKUP_MAX_IMPORT_BYTES` | `67108864` | Batas ukuran berkas impor (byte). Harus ≤ `client_max_body_size` untuk `/api/backup/` di `frontend/nginx.conf`. |
+| `ENABLE_BACKUP` | `true` | Saklar fitur. `false` → rute `/api/backup` dihapus total (404). |
+
+> **Penting:** mengubah `BACKUP_SECRET` (atau `JWT_REFRESH_SECRET` bila `BACKUP_SECRET` kosong) membuat **berkas backup lama tidak bisa dipulihkan lagi**. Simpan nilai `BACKUP_SECRET` di tempat aman bersama berkas backup Anda.
+
+Setelah mengubah nilai di `.env`, jalankan ulang: `docker compose up -d --build`.
+
 ## Keamanan
 
 Aplikasi ini dirancang dengan asumsi akan diekspos ke internet (untuk memantau situs publik), sehingga setiap lapisan diberi perhatian khusus:
@@ -260,6 +325,7 @@ Aplikasi ini dirancang dengan asumsi akan diekspos ke internet (untuk memantau s
 - **Kontainer non-root** — backend berjalan sebagai user tanpa privilege; kapabilitas `NET_RAW` untuk ping diberikan secara presisi lewat `setcap` pada binary ping saja, bukan dengan menjalankan seluruh container sebagai root.
 - **Isolasi jaringan** — MongoDB tidak memiliki akses ke internet maupun port yang terbuka ke host sama sekali (lihat `docker-compose.yml`); hanya bisa diakses dari container backend melalui jaringan Docker internal.
 - **Halaman status publik** hanya mengembalikan label & status yang Anda tentukan — URL/host/port asli monitor tidak pernah diekspos ke pengunjung publik.
+- **Backup & Restore database** — endpoint berkuasa ini (bisa membaca & menimpa seluruh database) dilindungi berlapis: JWT valid, **hanya Super Admin** (`requireSuperAdmin`), mode *stealth* (`ENABLE_BACKUP=false` → rute tidak terdaftar sama sekali, dijawab `404`), rate limit 5/15 menit per-IP, **re-autentikasi kata sandi akun** (sesi yang dibajak tidak cukup), berkas **selalu terenkripsi AES-256-GCM** dengan integritas terjaga, batas ukuran unggah, dan audit log. Lihat [Backup & Restore Database](#backup--restore-database).
 
 > Tidak ada sistem yang 100% kebal. Selalu jaga `.env` tetap rahasia, perbarui image Docker secara berkala (`docker compose pull && docker compose up -d --build`), dan gunakan HTTPS + password admin yang kuat di produksi.
 
@@ -373,11 +439,11 @@ uptime-monitor/
 │       ├── models/        # Skema Mongoose (Agent, Monitor, Heartbeat, Incident, SslMonitor, SslIncident, ...)
 │       ├── middleware/    # auth, keamanan (helmet/rate-limit/sanitize), error handler
 │       ├── validators/    # Skema validasi Joi
-│       ├── services/      # Engine pemantauan, Agent, SSE/SSL engine, checker HTTP/TCP/Ping/SSL, notifier, mailer (SMTP)
+│       ├── services/      # Engine pemantauan, Agent, SSE/SSL engine, checker HTTP/TCP/Ping/SSL, notifier, mailer (SMTP), backup (enkripsi AES-256-GCM & restore)
 │       ├── migrations/    # Migrasi database bernomor + runner
 │       ├── seeders/       # Seeder akun admin
 │       ├── cli/           # Entry point `npm run migrate` & `npm run seed`
-│       └── routes/        # Endpoint REST API
+│       └── routes/        # Endpoint REST API (termasuk backup.routes.js)
 └── frontend/               # Dashboard React + MUI
     └── src/
         ├── pages/          # Dashboard, Detail Monitor, Insiden, Halaman Status, Agent, SSL & Domain, dst.
@@ -699,6 +765,22 @@ Kata sandi Anda tidak berubah. Langkah lengkap (termasuk cara lewat `.env`) ada 
 Detail pesan kegagalan ditampilkan pada halaman detail monitor SSL dan disimpan sebagai `cause` pada insiden terkait. Setelah masalah teratasi, klik **Periksa** untuk memverifikasi ulang — status akan kembali `valid` dan insiden otomatis resolve.
 
 **Sertifikat sudah diperpanjang tetapi status masih `expired`.** Status diperbarui pada pengecekan berikutnya. Klik **Periksa** pada halaman detail untuk memperbarui segera tanpa menunggu interval.
+
+**Menu/tab Backup tidak muncul di Pengaturan.** Tab ini hanya tampil untuk akun berperan **Super Admin**. Naikkan role akun Anda lewat cara di [Memberi Role Superadmin pada Akun Lama](#memberi-role-superadmin-pada-akun-lama). Jika tab tetap tidak muncul padahal role sudah superadmin, kemungkinan fitur dimatikan: pastikan `ENABLE_BACKUP=true` di `.env` lalu `docker compose up -d --build`.
+
+**Gagal mendekripsi berkas backup** (“Kunci enkripsi berbeda” / berkas ditolak). Berkas backup **selalu terenkripsi** dengan kunci turunan `BACKUP_SECRET`. Penyebab paling umum:
+
+- **`BACKUP_SECRET` berubah** sejak berkas dibuat — pulihkan nilai lama untuk membaca berkas tersebut.
+- **`BACKUP_SECRET` kosong dan `JWT_REFRESH_SECRET` dirotasi** — bila `BACKUP_SECRET` kosong, kunci diturunkan dari `JWT_REFRESH_SECRET`; mengubahnya membuat berkas lama tidak terbaca. **Solusi:** set `BACKUP_SECRET` ke nilai tetap (`openssl rand -hex 32`) agar backup tidak lagi terikat pada rotasi JWT.
+- **Berkas rusak/terpotong** — unduh ulang dari Sumber Asli; enkripsi GCM memverifikasi integritas sehingga berkas yang diubah sedikit pun otomatis ditolak.
+
+> Karena itu, simpan nilai `BACKUP_SECRET` di tempat aman (mis. password manager) **bersamaan** dengan berkas backup Anda.
+
+**Impor backup ditolak: “Berkas melebihi batas ukuran.”** Naikkan `BACKUP_MAX_IMPORT_BYTES` di `.env` **dan** `client_max_body_size` untuk blok `/api/backup/` di `frontend/nginx.conf` (keduanya harus lebih besar dari ukuran berkas), lalu `docker compose up -d --build`.
+
+**Impor berhasil tetapi ada koleksi yang dilewati.** Koleksi yang tidak dikenali (mis. dari versi aplikasi yang berbeda) sengaja dilewati agar tidak merusak skema. Ringkasan hasil impor menampilkan jumlah dokumen dan kegagalan per-koleksi — periksa daftar tersebut.
+
+**Impor mode “Ganti Total” menghilangkan data.** Mode *replace* memang mengosongkan koleksi bawaan aplikasi lalu mengisi ulang hanya dari isi berkas, jadi data yang tidak ada di berkas akan hilang. Selalu lakukan **Backup (Ekspor)** sebelum menjalankan mode *replace*.
 
 ## Lisensi
 
