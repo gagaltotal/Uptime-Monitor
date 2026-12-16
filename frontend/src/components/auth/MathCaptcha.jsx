@@ -26,9 +26,8 @@ import { useLanguage } from '../../context/LanguageContext.jsx';
  * Latar belakang warna & tipografi memakai token tema (surface.raised,
  * typography.fontFamilyMono) agar tetap konsisten di mode terang/gelap.
  *
- * Responsif:
- *  - < sm (mobile): soal di atas, input jawaban di bawahnya (full width).
- *  - ≥ sm (desktop): soal di kiri, input di kanan dalam satu baris.
+ * Soal dan tombol refresh berada di baris pertama; input jawaban memakai
+ * lebar penuh agar label tetap terbaca pada kartu login yang sempit.
  *
  * Untuk memuat soal baru, induk cukup mengganti `key` komponen ini (remount
  * memicu fetch ulang) atau komponen memuat ulang sendiri saat tombol refresh
@@ -104,9 +103,9 @@ export default function MathCaptcha({ onChange, disabled = false, error: externa
         }}
       >
         <Stack
-          direction={{ xs: 'column', sm: 'row' }}
+          direction="column"
           spacing={{ xs: 1.25, sm: 1.5 }}
-          alignItems={{ xs: 'stretch', sm: 'center' }}
+          alignItems="stretch"
         >
           <Stack
             direction="row"
