@@ -491,6 +491,10 @@ Salin skrip `agent/uptime-agent.sh` ke server yang akan dipantau:
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin uptime-agent 2>/dev/null || true
 sudo install -d -m 750 -o root -g uptime-agent /etc/uptime-agent
 
+# Agar agent bisa membaca kontainer Docker, tambahkan user agent ke grup "docker".
+# (Lewati bila Docker tidak terpasang / tidak dipantau di host ini.)
+sudo usermod -aG docker uptime-agent 2>/dev/null || true
+
 # Salin skrip dan config example
 sudo install -m 755 agent/uptime-agent.sh /usr/local/bin/uptime-agent.sh
 
@@ -582,6 +586,7 @@ Log: `journalctl -u uptime-agent -f`
 | `UPTIME_INTERVAL` | `60` | Detik antar report |
 | `UPTIME_SEND_LOGS` | `false` | Kirim log saat koneksi gagal & saat ada service/kontainer gagal |
 | `UPTIME_CHECK_DOCKER` | `true` | Periksa kontainer Docker (`docker ps -a`) |
+| `UPTIME_DOCKER_CMD` | _(otomatis)_ | Paksa perintah Docker tertentu (mis. socket rootless). Bila kosong, agent memakai `docker` lalu fallback `sudo -n docker`. |
 | `UPTIME_CHECK_KUBERNETES` | `true` | Periksa pod Kubernetes (`kubectl get pods -A`) |
 | `UPTIME_CHECK_PROXMOX` | `true` | Periksa guest LXC/VM & daemon inti Proxmox VE |
 | `UPTIME_UPDATE_URL` | URL raw GitHub | Sumber script untuk `--update` (bisa diarahkan ke mirror internal) |
@@ -721,6 +726,20 @@ Insiden SSL otomatis dibuat saat sertifikat masuk ambang peringatan (`expiring`)
 Fitur ini menambahkan migrasi `004-create-ssl-monitor-indexes.js` yang membuat index untuk koleksi `sslmonitors` dan `sslincidents`. Migrasi berjalan otomatis saat backend start (lihat [Migrasi](#migrasi)) atau manual dengan `docker compose exec backend npm run migrate`.
 
 ## Masalah Umum
+
+**Kontainer Docker di dashboard tertulis "Tidak terdeteksi / tidak dapat diakses".** Agent berjalan sebagai user tanpa hak istimewa (`uptime-agent`) dan tidak boleh membaca socket Docker secara default. Solutions:
+
+```bash
+# 1. Tambahkan user agent ke grup docker lalu restart service
+sudo usermod -aG docker uptime-agent
+sudo systemctl restart uptime-agent
+
+# 2. Verifikasi dari sudut pandang user agent (harus menampilkan daftar kontainer)
+sudo -u uptime-agent docker ps
+sudo /usr/local/bin/uptime-agent.sh --selftest   # baris "docker" harus "true"
+```
+
+Bila menambahkan ke grup `docker` tidak memungkinkan (mis. kebijakan keamanan), berikan izin `sudo -n docker` (allowlist NOPASSWD) — agent otomatis memakai fallback tersebut. Untuk socket rootless atau lokasi kustom, set `UPTIME_DOCKER_CMD` di `agent.conf` (mis. `UPTIME_DOCKER_CMD="DOCKER_HOST=unix:///run/user/1000/docker.sock docker"`). Setelah berubah, tunggu satu siklus laporan (≤ `UPTIME_INTERVAL` detik) lalu muat ulang halaman detail agent.
 
 **Monitor tipe "Ping" selalu gagal.** ICMP ping butuh kapabilitas jaringan khusus di dalam container. Pastikan `cap_add: [NET_RAW]` pada service `backend` di `docker-compose.yml` tidak dihapus. Jika masih gagal di host tertentu (beberapa kernel membatasi ICMP unprivileged), gunakan monitor tipe **TCP Port** sebagai alternatif — HTTP dan TCP tidak memerlukan kapabilitas khusus sama sekali.
 

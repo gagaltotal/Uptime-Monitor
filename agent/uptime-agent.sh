@@ -31,7 +31,7 @@ set -u
 # Constants
 # ---------------------------------------------------------------------------
 readonly SCRIPT_NAME="uptime-agent"
-readonly SCRIPT_VERSION="1.2.0"
+readonly SCRIPT_VERSION="1.3.0"
 readonly DEFAULT_CONF="/etc/uptime-agent/agent.conf"
 readonly HTTP_TIMEOUT="${UPTIME_HTTP_TIMEOUT:-15}"
 readonly LOG_MAX_BYTES=1900   # keep well under the API's 2000-char limit
@@ -400,6 +400,7 @@ DOCKER_AVAILABLE="false"
 DOCKER_TOTAL="0"
 DOCKER_RUNNING="0"
 DOCKER_FAILED=""            # newline separated: "name|state|description"
+DOCKER_UNAVAILABLE_REASON=""  # alasan Docker tidak terbaca (untuk --selftest & log)
 
 KUBE_AVAILABLE="false"
 KUBE_TOTAL="0"
@@ -412,18 +413,63 @@ PVE_TOTAL="0"
 PVE_RUNNING="0"
 PVE_FAILED=""               # newline separated: "name|state|description"
 
+# docker_cli — cetak prefiks perintah yang bisa berbicara dengan daemon Docker.
+#
+# Service berjalan sebagai user tanpa hak istimewa (uptime-agent), sehingga
+# penyebab paling umum Docker terlihat "tidak tersedia" adalah user tersebut
+# BUKAN anggota grup "docker" dan tidak bisa membaca /var/run/docker.sock.
+# Bila itu terjadi, agent mencoba fallback non-interaktif `sudo -n docker`
+# (hanya terpakai bila benar-benar berhasil) alih-alih diam-diam melaporkan
+# platform sebagai tidak ada.
+#
+# Setel UPTIME_DOCKER_CMD untuk memaksa perintah tertentu (mis. socket rootless
+# di lokasi lain: DOCKER_HOST=unix:///run/user/1000/docker.sock docker).
+docker_cli() {
+  if [ -n "${UPTIME_DOCKER_CMD:-}" ]; then
+    printf '%s' "$UPTIME_DOCKER_CMD"
+    return
+  fi
+  if docker info >/dev/null 2>&1; then
+    printf 'docker'
+  elif have sudo && sudo -n docker info >/dev/null 2>&1; then
+    printf 'sudo -n docker'
+  else
+    printf ''
+  fi
+}
+
+# docker_diag — alasan human-readable kenapa Docker tidak bisa dibaca (log).
+docker_diag() {
+  local user
+  user="$(id -un 2>/dev/null)"
+  if [ -S /var/run/docker.sock ]; then
+    printf 'user agent "%s" tidak dapat mengakses /var/run/docker.sock (permission denied). Perbaiki dengan: sudo usermod -aG docker %s && sudo systemctl restart uptime-agent' \
+      "${user:-?}" "${user:-uptime-agent}"
+  else
+    printf 'socket Docker (/var/run/docker.sock) tidak ditemukan — pastikan daemon Docker berjalan di host ini (atau setel UPTIME_DOCKER_CMD).'
+  fi
+}
+
 # Docker — every container that is not running (or is running but unhealthy).
 collect_docker() {
   DOCKER_AVAILABLE="false"; DOCKER_TOTAL="0"; DOCKER_RUNNING="0"; DOCKER_FAILED=""
+  DOCKER_UNAVAILABLE_REASON=""
   [ "$UPTIME_CHECK_DOCKER" = "true" ] || return
   have docker || return
-  # Daemon hanya bisa dibaca bila socket tersedia dan user punya izinnya
-  # (mis. tergabung dalam grup "docker"); kalau tidak, tandai tidak tersedia.
-  docker info >/dev/null 2>&1 || return
+
+  # Butuh akses ke socket Docker. Bila user agent tidak punya izin, coba
+  # `sudo -n`; bila keduanya gagal, catat alasannya agar mudah didiagnosis.
+  local dcli; dcli="$(docker_cli)"
+  if [ -z "$dcli" ]; then
+    DOCKER_UNAVAILABLE_REASON="$(docker_diag)"
+    warn "Docker tidak dapat dibaca — ${DOCKER_UNAVAILABLE_REASON}"
+    return
+  fi
   DOCKER_AVAILABLE="true"
 
   local rows name state status total=0 running=0
-  rows="$(docker ps -a --format '{{.Names}}|{{.State}}|{{.Status}}' 2>/dev/null || true)"
+  # shellcheck disable=SC2086
+  rows="$($dcli ps -a --format '{{.Names}}|{{.State}}|{{.Status}}' 2>/dev/null || true)"
   while IFS='|' read -r name state status; do
     [ -z "$name" ] && continue
     total=$(( total + 1 ))
@@ -753,7 +799,7 @@ ${SCRIPT_NAME} self-test
   load (1/5/15) .. ${LOAD_1} ${LOAD_5} ${LOAD_15}
   uptime ......... ${UPTIME_SECONDS}s
   services ....... ${SERVICE_SOURCE} (${SERVICES_FAILED_COUNT} gagal)
-  docker ......... ${DOCKER_AVAILABLE} (${DOCKER_RUNNING}/${DOCKER_TOTAL} berjalan)
+  docker ......... ${DOCKER_AVAILABLE} (${DOCKER_RUNNING}/${DOCKER_TOTAL} berjalan)${DOCKER_UNAVAILABLE_REASON:+ — ${DOCKER_UNAVAILABLE_REASON}}
   kubernetes ..... ${KUBE_AVAILABLE} (${KUBE_RUNNING}/${KUBE_TOTAL} pod berjalan)
   proxmox ........ ${PVE_AVAILABLE} (${PVE_RUNNING}/${PVE_TOTAL} guest aktif${PVE_KIND:+, jenis ${PVE_KIND}})
   server url ..... ${UPTIME_SERVER_URL:-<unset>}
@@ -1218,7 +1264,12 @@ Environment / config ($CONF_FILE):
   UPTIME_AGENT_TOKEN  the agt_... token shown when creating the agent
   UPTIME_INTERVAL     seconds between reports (default 60)
   UPTIME_SEND_LOGS    "true" to also push connection-failure logs
-  UPTIME_CHECK_DOCKER      "true" to inspect Docker containers (default true)
+  UPTIME_CHECK_DOCKER      "true" to inspect Docker containers (default true).
+                           Needs read access to /var/run/docker.sock: add the
+                           agent user to the "docker" group (usermod -aG docker
+                           uptime-agent), or allow passwordless `sudo -n docker`
+                           (the agent falls back to it automatically).
+                           UPTIME_DOCKER_CMD overrides the docker command.
   UPTIME_CHECK_KUBERNETES  "true" to inspect Kubernetes pods (default true)
   UPTIME_CHECK_PROXMOX     "true" to inspect Proxmox VE guests (default true)
   UPTIME_UPDATE_URL        source script for --update (default: repository raw URL)

@@ -8,6 +8,8 @@ Wants=network-online.target
 Type=simple
 # Runs as an unprivileged user. Create it with:
 #   useradd --system --no-create-home --shell /usr/sbin/nologin uptime-agent
+# To let this user read Docker containers, add it to the docker group too:
+#   usermod -aG docker uptime-agent
 User=uptime-agent
 Group=uptime-agent
 EnvironmentFile=/etc/uptime-agent/agent.conf
@@ -15,6 +17,9 @@ ExecStart=/usr/local/bin/uptime-agent.sh
 Restart=always
 RestartSec=10
 # Harden the unit — the collector only needs to read /proc and make HTTP calls.
+# NOTE: NoNewPrivileges=true blocks the agent's `sudo -n docker` fallback, so
+# when running under this unit the docker group membership above is the way to
+# grant Docker visibility.
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

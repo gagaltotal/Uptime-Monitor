@@ -26,10 +26,22 @@ UPTIME_SEND_LOGS="true"
 # turned into incidents in the dashboard. Each check is a no-op when the
 # corresponding tool is not installed.
 #
+# NOTE (Docker): the agent runs as an unprivileged user, so it can only read
+# containers when that user may access the Docker socket. Add it to the docker
+# group once:
+#   sudo usermod -aG docker uptime-agent && sudo systemctl restart uptime-agent
+# If that is not possible, the agent automatically falls back to a
+# passwordless `sudo -n docker` when available. Otherwise Docker shows up as
+# "not detected" in the dashboard (check `uptime-agent.sh --selftest`).
+#
 # Set any of them to "false" to skip that check entirely.
 UPTIME_CHECK_DOCKER="true"
 UPTIME_CHECK_KUBERNETES="true"
 UPTIME_CHECK_PROXMOX="true"
+
+# Optional: override the command used to talk to Docker. Useful for a rootless
+# socket, e.g.:
+# UPTIME_DOCKER_CMD="DOCKER_HOST=unix:///run/user/1000/docker.sock docker"
 
 # ---- Self-update -----------------------------------------------------------
 # `uptime-agent.sh --update` downloads the newest script from the repository,
