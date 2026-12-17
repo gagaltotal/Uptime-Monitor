@@ -583,6 +583,11 @@ sudo install -d -m 750 -o root -g uptime-agent /etc/uptime-agent
 # (lewati bila Docker tidak dipasang di host ini):
 sudo usermod -aG docker uptime-agent 2>/dev/null || true
 
+# Agar guest Proxmox (pct/qm) terbaca, tambahkan user agent ke grup pemilik
+# /etc/pve (biasanya "www-data"; cek: stat -c '%G' /etc/pve) — lewati bila
+# host ini bukan Proxmox VE:
+sudo usermod -aG www-data uptime-agent 2>/dev/null || true
+
 # 2. Pasang skrip & unit service
 sudo install -m 755 uptime-agent.sh /usr/local/bin/uptime-agent.sh
 sudo install -m 644 uptime-agent.service /etc/systemd/system/uptime-agent.service

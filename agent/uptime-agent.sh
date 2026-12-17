@@ -31,7 +31,7 @@ set -u
 # Constants
 # ---------------------------------------------------------------------------
 readonly SCRIPT_NAME="uptime-agent"
-readonly SCRIPT_VERSION="1.3.0"
+readonly SCRIPT_VERSION="1.3.1"
 readonly DEFAULT_CONF="/etc/uptime-agent/agent.conf"
 readonly HTTP_TIMEOUT="${UPTIME_HTTP_TIMEOUT:-15}"
 readonly LOG_MAX_BYTES=1900   # keep well under the API's 2000-char limit
@@ -412,6 +412,7 @@ PVE_KIND=""
 PVE_TOTAL="0"
 PVE_RUNNING="0"
 PVE_FAILED=""               # newline separated: "name|state|description"
+PVE_UNAVAILABLE_REASON=""   # kenapa guest tidak terbaca (untuk --selftest & payload)
 
 # docker_cli — cetak prefiks perintah yang bisa berbicara dengan daemon Docker.
 #
@@ -517,17 +518,48 @@ EOF
   KUBE_RUNNING="$running"
 }
 
+# pve_guest_cmd <pct|qm> — cetak prefiks perintah yang bisa membaca daftar guest.
+#
+# Service berjalan sebagai user tanpa hak istimewa (uptime-agent), sehingga
+# pct/qm sering gagal membaca /etc/pve (permission denied). Bila itu terjadi,
+# pct/qm diam-diam tidak menghasilkan baris apa pun — akibatnya guest LXC/VM
+# hilang dari dashboard (dan host tetap tampak "both" karena daemon PVE terbaca).
+# Agent mencoba fallback non-interaktif `sudo -n` sebelum menyerah, sejalan
+# dengan perlakuan Docker.
+pve_guest_cmd() {
+  local tool="$1"
+  have "$tool" || { printf ''; return; }
+  if "$tool" list >/dev/null 2>&1; then
+    printf '%s' "$tool"
+  elif have sudo && sudo -n "$tool" list >/dev/null 2>&1; then
+    printf 'sudo -n %s' "$tool"
+  else
+    printf ''
+  fi
+}
+
+# pve_guest_diag — alasan human-readable kenapa guest Proxmox tidak terbaca.
+pve_guest_diag() {
+  local user
+  user="$(id -un 2>/dev/null)"
+  printf '%s' "daftar guest Proxmox (pct/qm) tidak dapat dibaca oleh user \"${user:-uptime-agent}\" (permission denied pada /etc/pve). Perbaiki dengan: sudo usermod -aG www-data ${user:-uptime-agent} && sudo systemctl restart uptime-agent (atau jalankan agent sebagai root)."
+}
+
 # Proxmox VE — all LXC containers (pct), QEMU/KVM VMs (qm), and the core PVE
 # daemons (pveproxy, pvedaemon, pvestatd, ...) that are not active.
 collect_proxmox() {
   PVE_AVAILABLE="false"; PVE_KIND=""; PVE_TOTAL="0"; PVE_RUNNING="0"; PVE_FAILED=""
+  PVE_UNAVAILABLE_REASON=""
   [ "$UPTIME_CHECK_PROXMOX" = "true" ] || return
   have pveversion || [ -d /etc/pve ] || return
   PVE_AVAILABLE="true"
 
-  local kinds="" total=0 running=0 vmid status name rest
+  local kinds="" total=0 running=0 vmid status name rest pcli qcli
 
-  if have pct; then
+  pcli="$(pve_guest_cmd pct)"
+  qcli="$(pve_guest_cmd qm)"
+
+  if [ -n "$pcli" ]; then
     # `pct list` = VMID STATUS [LOCK] NAME — nama adalah kolom terakhir.
     while IFS='|' read -r vmid name status; do
       case "$vmid" in ''|*[!0-9]*) continue ;; esac
@@ -538,12 +570,12 @@ collect_proxmox() {
         PVE_FAILED="$(printf '%s\n%s (CT %s)|%s|Kontainer LXC %s' "$PVE_FAILED" "${name:-$vmid}" "$vmid" "$status" "$status")"
       fi
     done <<EOF
-$(pct list 2>/dev/null | awk 'NR>1 && $1 ~ /^[0-9]+$/ { printf "%s|%s|%s\n", $1, $NF, $2 }')
+$($pcli list 2>/dev/null | awk 'NR>1 && $1 ~ /^[0-9]+$/ { printf "%s|%s|%s\n", $1, $NF, $2 }')
 EOF
     kinds="${kinds}ct"
   fi
 
-  if have qm; then
+  if [ -n "$qcli" ]; then
     # `qm list` = VMID NAME STATUS MEM(MB) BOOTDISK(GB) PID
     while IFS='|' read -r vmid name status; do
       case "$vmid" in ''|*[!0-9]*) continue ;; esac
@@ -554,9 +586,16 @@ EOF
         PVE_FAILED="$(printf '%s\n%s (VM %s)|%s|Virtual machine %s' "$PVE_FAILED" "${name:-$vmid}" "$vmid" "$status" "$status")"
       fi
     done <<EOF
-$(qm list 2>/dev/null | awk 'NR>1 && $1 ~ /^[0-9]+$/ { printf "%s|%s|%s\n", $1, $2, $3 }')
+$($qcli list 2>/dev/null | awk 'NR>1 && $1 ~ /^[0-9]+$/ { printf "%s|%s|%s\n", $1, $2, $3 }')
 EOF
     kinds="${kinds}vm"
+  fi
+
+  # Jika pct/qm ada tetapi tidak terbaca sementara daemon PVE terbaca, guest
+  # dilewati tanpa jejak. Catat alasannya agar bisa didiagnosis.
+  if [ -z "$pcli" ] && [ -z "$qcli" ] && { have pct || have qm; }; then
+    PVE_UNAVAILABLE_REASON="$(pve_guest_diag)"
+    warn "Proxmox — ${PVE_UNAVAILABLE_REASON}"
   fi
 
   if have systemctl; then
@@ -635,7 +674,7 @@ build_services_json() {
     "$(failed_array_json "$SERVICES_FAILED")" \
     "$(platform_json "$DOCKER_AVAILABLE" "$DOCKER_TOTAL" "$DOCKER_RUNNING" "$DOCKER_FAILED" "")" \
     "$(platform_json "$KUBE_AVAILABLE" "$KUBE_TOTAL" "$KUBE_RUNNING" "$KUBE_FAILED" "")" \
-    "$(platform_json "$PVE_AVAILABLE" "$PVE_TOTAL" "$PVE_RUNNING" "$PVE_FAILED" ",\"kind\":\"$(json_escape "$PVE_KIND")\"")"
+    "$(platform_json "$PVE_AVAILABLE" "$PVE_TOTAL" "$PVE_RUNNING" "$PVE_FAILED" ",\"kind\":\"$(json_escape "$PVE_KIND")\",\"reason\":\"$(json_escape "$PVE_UNAVAILABLE_REASON")\"")"
 }
 
 # ---------------------------------------------------------------------------
@@ -801,7 +840,7 @@ ${SCRIPT_NAME} self-test
   services ....... ${SERVICE_SOURCE} (${SERVICES_FAILED_COUNT} gagal)
   docker ......... ${DOCKER_AVAILABLE} (${DOCKER_RUNNING}/${DOCKER_TOTAL} berjalan)${DOCKER_UNAVAILABLE_REASON:+ — ${DOCKER_UNAVAILABLE_REASON}}
   kubernetes ..... ${KUBE_AVAILABLE} (${KUBE_RUNNING}/${KUBE_TOTAL} pod berjalan)
-  proxmox ........ ${PVE_AVAILABLE} (${PVE_RUNNING}/${PVE_TOTAL} guest aktif${PVE_KIND:+, jenis ${PVE_KIND}})
+  proxmox ........ ${PVE_AVAILABLE} (${PVE_RUNNING}/${PVE_TOTAL} guest aktif${PVE_KIND:+, jenis ${PVE_KIND}})${PVE_UNAVAILABLE_REASON:+ — ${PVE_UNAVAILABLE_REASON}}
   server url ..... ${UPTIME_SERVER_URL:-<unset>}
   token .......... ${UPTIME_AGENT_TOKEN:+set}${UPTIME_AGENT_TOKEN:-<unset>}
   interval ....... ${UPTIME_INTERVAL}s

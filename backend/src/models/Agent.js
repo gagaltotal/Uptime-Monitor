@@ -26,7 +26,8 @@ const platformSchema = new mongoose.Schema(
   { _id: false }
 );
 
-// Proxmox menambahkan info jenis guest yang dikelola (lxc/qemu/both/pve).
+// Proxmox menambahkan info jenis guest yang dikelola (lxc/qemu/both/pve) dan
+// alasan opsional bila daftar guest (pct/qm) tidak dapat dibaca agent.
 const proxmoxSchema = new mongoose.Schema(
   {
     available: { type: Boolean, default: false },
@@ -34,6 +35,7 @@ const proxmoxSchema = new mongoose.Schema(
     running: { type: Number, default: 0 },
     failed: { type: [failedEntrySchema], default: [] },
     kind: { type: String, maxlength: 20, default: '' },
+    reason: { type: String, maxlength: 400, default: '' },
   },
   { _id: false }
 );

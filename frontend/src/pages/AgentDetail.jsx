@@ -411,6 +411,15 @@ function PlatformSection({ title, subtitle, platform }) {
           </Typography>
         )}
       </Stack>
+      {platform.reason && (
+        <Typography
+          variant="caption"
+          color="warning.main"
+          sx={{ display: 'block', px: 2.5, pb: 1.25, wordBreak: 'break-word' }}
+        >
+          {t(platform.reason)}
+        </Typography>
+      )}
       {failed.map((item) => (
         <Stack
           key={`${title}-${item.name}`}

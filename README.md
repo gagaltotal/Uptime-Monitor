@@ -615,7 +615,7 @@ Config precedence: environment variable → `/etc/uptime-agent/agent.conf`.
 
   - **Docker** — `docker ps -a`; kontainer yang tidak `running` atau berstatus `unhealthy` dianggap gagal. Dilewati bila perintah `docker` tidak ada atau daemon tidak dapat dihubungi (`docker info` gagal).
   - **Kubernetes** — `kubectl get pods --all-namespaces`; pod dengan fase selain `Running`/`Completed`/`Succeeded` dianggap gagal.
-  - **Proxmox VE** — dideteksi lewat `pveversion` atau `/etc/pve`. Guest LXC (`pct list`) dan VM (`qm list`) yang tidak berstatus `running` dianggap gagal, ditambah daemon inti PVE (`pveproxy`, `pvedaemon`, `pvestatd`, `pve-cluster`, `pve-firewall`, `spiceproxy`, `corosync`) yang gagal. Field `kind` berisi `lxc`, `qemu`, `both`, atau `pve`.
+  - **Proxmox VE** — dideteksi lewat `pveversion` atau `/etc/pve`. Guest LXC (`pct list`) dan VM (`qm list`) yang tidak berstatus `running` dianggap gagal, ditambah daemon inti PVE (`pveproxy`, `pvedaemon`, `pvestatd`, `pve-cluster`, `pve-firewall`, `spiceproxy`, `corosync`) yang gagal. Field `kind` berisi `lxc`, `qemu`, `both`, atau `pve`, dan field `reason` berisi penjelasan bila daftar guest tidak dapat dibaca. Karena `pct`/`qm` perlu akses `/etc/pve` (root), tambahkan user agent ke grup pemilik `/etc/pve` (biasanya `www-data`) agar guest LXC/VM ikut terpantau — lihat [Masalah Umum](#masalah-umum).
   - Snapshot terbaru disimpan di `currentServices.docker/kubernetes/proxmox` dan dirender di **Status Service → Container & Virtualisasi** pada halaman detail agent.
 - Insiden bertipe `docker` (**Kontainer Docker**), `kubernetes` (**Pod Kubernetes**), dan `proxmox` (**Guest Proxmox**) dibuat otomatis saat ada komponen gagal, berisi daftar nama komponen (maks. 10 nama + jumlah sisanya). Insiden resolve otomatis saat semua komponen berjalan normal kembali.
 - Saat ada service/kontainer gagal dan `UPTIME_SEND_LOGS=true`, agent juga mengirim satu log level `warn` berisi ringkasan komponen yang gagal.
@@ -641,7 +641,7 @@ Agent juga memeriksa platform container/virtualisasi saat tool-nya tersedia:
 |---|---|---|
 | Docker | `docker ps -a` (butuh `docker info` sukses) | Kontainer yang `exited`/`dead`/`unhealthy` |
 | Kubernetes | `kubectl get pods --all-namespaces` | Pod dengan fase selain Running/Completed/Succeeded |
-| Proxmox VE | `pveversion` atau `/etc/pve` | Guest LXC (`pct list`) & VM (`qm list`) yang mati, plus daemon inti PVE |
+| Proxmox VE | `pveversion` atau `/etc/pve` | Guest LXC (`pct list`) & VM (`qm list`) yang mati, plus daemon inti PVE. Butuh akses `/etc/pve` untuk membaca guest (tambahkan user agent ke grup `www-data`). |
 
 Masing-masing dapat dimatikan lewat `UPTIME_CHECK_DOCKER`, `UPTIME_CHECK_KUBERNETES`, dan `UPTIME_CHECK_PROXMOX` (default `true`). Bila tool tidak terpasang, blok terkait akan berisi `available: false` dan tidak dianggap sebagai insiden.
 
@@ -740,6 +740,21 @@ sudo /usr/local/bin/uptime-agent.sh --selftest   # baris "docker" harus "true"
 ```
 
 Bila menambahkan ke grup `docker` tidak memungkinkan (mis. kebijakan keamanan), berikan izin `sudo -n docker` (allowlist NOPASSWD) — agent otomatis memakai fallback tersebut. Untuk socket rootless atau lokasi kustom, set `UPTIME_DOCKER_CMD` di `agent.conf` (mis. `UPTIME_DOCKER_CMD="DOCKER_HOST=unix:///run/user/1000/docker.sock docker"`). Setelah berubah, tunggu satu siklus laporan (≤ `UPTIME_INTERVAL` detik) lalu muat ulang halaman detail agent.
+
+**Guest Proxmox tidak muncul di dashboard (hanya daemon PVE seperti `corosync` yang terlihat).** `pct list`/`qm list` perlu membaca `/etc/pve` yang hanya bisa diakses root, sedangkan service agent berjalan sebagai user tanpa hak istimewa (`uptime-agent`). Akibatnya guest LXC/VM tidak terbaca dan jumlah `x/y` di dashboard lebih kecil dari hasil `--selftest` (mis. dashboard `6/7` padahal root `7/10`). Perbaikannya:
+
+```bash
+# 1. Tambahkan user agent ke grup pemilik /etc/pve (biasanya www-data) lalu restart
+sudo usermod -aG www-data uptime-agent
+sudo systemctl restart uptime-agent
+
+# 2. Verifikasi dari sudut pandang user agent (harus menampilkan daftar guest)
+sudo -u uptime-agent pct list
+sudo -u uptime-agent qm list
+sudo /usr/local/bin/uptime-agent.sh --selftest   # baris "proxmox" harus menampilkan guest
+```
+
+Grup pemilik `/etc/pve` berbeda antar distro — cek dengan `stat -c '%G' /etc/pve`. Jika menambah grup tidak memungkinkan, berikan izin `sudo -n pct` / `sudo -n qm` (allowlist NOPASSWD) — agent otomatis memakai fallback tersebut (perhatikan `NoNewPrivileges=true` pada unit systemd memblokir fallback `sudo`, sama seperti Docker). Agent juga menampilkan alasan ini langsung di kartu Proxmox pada halaman detail agent dan pada `--selftest` ketika daftar guest tidak dapat dibaca.
 
 **Monitor tipe "Ping" selalu gagal.** ICMP ping butuh kapabilitas jaringan khusus di dalam container. Pastikan `cap_add: [NET_RAW]` pada service `backend` di `docker-compose.yml` tidak dihapus. Jika masih gagal di host tertentu (beberapa kernel membatasi ICMP unprivileged), gunakan monitor tipe **TCP Port** sebagai alternatif — HTTP dan TCP tidak memerlukan kapabilitas khusus sama sekali.
 

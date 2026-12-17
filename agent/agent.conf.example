@@ -39,6 +39,15 @@ UPTIME_CHECK_DOCKER="true"
 UPTIME_CHECK_KUBERNETES="true"
 UPTIME_CHECK_PROXMOX="true"
 
+# NOTE (Proxmox): the agent runs as an unprivileged user, so `pct list`/`qm list`
+# fail to read /etc/pve and the LXC/VM guests are missing from the dashboard
+# (only the PVE daemons are reported). Add the agent user to the group that owns
+# /etc/pve (usually www-data) once:
+#   sudo usermod -aG www-data uptime-agent && sudo systemctl restart uptime-agent
+# If that is not possible, the agent falls back to a passwordless `sudo -n pct`
+# / `sudo -n qm` when available. Otherwise the Proxmox card shows the reason
+# (check `uptime-agent.sh --selftest`).
+
 # Optional: override the command used to talk to Docker. Useful for a rootless
 # socket, e.g.:
 # UPTIME_DOCKER_CMD="DOCKER_HOST=unix:///run/user/1000/docker.sock docker"

@@ -196,7 +196,11 @@ function normalizePlatform(platform) {
 function normalizeProxmox(proxmox) {
   const base = normalizePlatform(proxmox);
   if (!base) return null;
-  return { ...base, kind: typeof proxmox.kind === 'string' ? proxmox.kind : '' };
+  return {
+    ...base,
+    kind: typeof proxmox.kind === 'string' ? proxmox.kind : '',
+    reason: typeof proxmox.reason === 'string' ? proxmox.reason.slice(0, 400) : '',
+  };
 }
 
 // Satu insiden per platform (docker/kubernetes/proxmox) yang dibuat saat ada
