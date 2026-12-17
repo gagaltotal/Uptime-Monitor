@@ -26,6 +26,7 @@ import HeartbeatBar from '../components/monitors/HeartbeatBar';
 import ResponseTimeChart from '../components/charts/ResponseTimeChart';
 import MonitorFormDialog from '../components/monitors/MonitorFormDialog';
 import ConfirmDialog from '../components/common/ConfirmDialog';
+import ListPagination, { DEFAULT_PAGE_SIZE } from '../components/common/ListPagination';
 import { useLanguage } from '../context/LanguageContext.jsx';
 
 const RANGES = [
@@ -54,6 +55,8 @@ export default function MonitorDetail() {
   const [range, setRange] = useState('24h');
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [incidentPage, setIncidentPage] = useState(1);
+  const [incidentPageSize, setIncidentPageSize] = useState(DEFAULT_PAGE_SIZE);
 
   const loadAll = useCallback(async () => {
     const [monitorRes, statsRes, incidentsRes] = await Promise.all([
@@ -67,6 +70,7 @@ export default function MonitorDetail() {
   }, [id]);
 
   useEffect(() => {
+    setIncidentPage(1);
     loadAll().catch(() => enqueueSnackbar(t('Gagal memuat detail monitor.'), { variant: 'error' }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
@@ -119,6 +123,26 @@ export default function MonitorDetail() {
     const isWarn = days != null && days <= 14;
     return { days, isWarn, expiresAt: new Date(monitor.sslCertExpiresAt) };
   }, [monitor]);
+
+  // Pagination riwayat insiden: 10 baris per halaman secara default.
+  const incidentPageCount = Math.max(1, Math.ceil(incidents.length / incidentPageSize));
+  const currentIncidentPage = Math.min(incidentPage, incidentPageCount);
+  const paginatedIncidents = useMemo(
+    () =>
+      incidents.slice(
+        (currentIncidentPage - 1) * incidentPageSize,
+        currentIncidentPage * incidentPageSize
+      ),
+    [incidents, currentIncidentPage, incidentPageSize]
+  );
+
+  useEffect(() => {
+    setIncidentPage(1);
+  }, [incidentPageSize]);
+
+  useEffect(() => {
+    setIncidentPage((prev) => Math.min(prev, incidentPageCount));
+  }, [incidentPageCount]);
 
   if (!monitor || !stats) {
     return (
@@ -225,7 +249,19 @@ export default function MonitorDetail() {
             {t('Belum pernah ada insiden pada monitor ini. 🎉')}
           </Typography>
         ) : (
-          incidents.map((incident) => <IncidentRow key={incident._id} incident={incident} />)
+          <>
+            {paginatedIncidents.map((incident) => (
+              <IncidentRow key={incident._id} incident={incident} />
+            ))}
+            <ListPagination
+              page={currentIncidentPage}
+              pageSize={incidentPageSize}
+              total={incidents.length}
+              onPageChange={setIncidentPage}
+              onPageSizeChange={setIncidentPageSize}
+              itemLabel="insiden"
+            />
+          </>
         )}
       </Paper>
 

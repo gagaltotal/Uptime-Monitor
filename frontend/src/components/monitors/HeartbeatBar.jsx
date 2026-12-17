@@ -1,4 +1,4 @@
-import { Box, Tooltip } from '@mui/material';
+import { Box, Tooltip, useMediaQuery, useTheme } from '@mui/material';
 import { useLanguage } from '../../context/LanguageContext.jsx';
 
 function formatTime(iso, locale) {
@@ -16,15 +16,29 @@ function barColor(theme, status) {
 
 export default function HeartbeatBar({ heartbeats = [], maxBars = 40, height = 28 }) {
   const { locale, t } = useLanguage();
-  const trimmed = heartbeats.slice(-maxBars);
-  const placeholders = Math.max(maxBars - trimmed.length, 0);
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+  // Di layar kecil batasi jumlah batang agar tiap batang tetap terbaca dan
+  // deretan tidak meluber ke samping.
+  const effectiveMaxBars = isMobile ? Math.min(maxBars, 40) : maxBars;
+  const trimmed = heartbeats.slice(-effectiveMaxBars);
+  const placeholders = Math.max(effectiveMaxBars - trimmed.length, 0);
 
   return (
-    <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: '3px', width: '100%', height }}>
+    <Box
+      sx={{
+        display: 'flex',
+        alignItems: 'flex-end',
+        gap: { xs: '2px', sm: '3px' },
+        width: '100%',
+        minWidth: 0,
+        height,
+      }}
+    >
       {Array.from({ length: placeholders }).map((_, i) => (
         <Box
           key={`ph-${i}`}
-          sx={{ flex: 1, height: '100%', borderRadius: '3px', bgcolor: 'action.hover', minWidth: 3 }}
+          sx={{ flex: 1, height: '100%', borderRadius: '3px', bgcolor: 'action.hover', minWidth: { xs: 0, sm: 3 } }}
         />
       ))}
       {trimmed.map((hb, i) => (
@@ -44,7 +58,7 @@ export default function HeartbeatBar({ heartbeats = [], maxBars = 40, height = 2
               height: '100%',
               borderRadius: '3px',
               bgcolor: (theme) => barColor(theme, hb.status),
-              minWidth: 3,
+              minWidth: { xs: 0, sm: 3 },
               cursor: 'pointer',
               transition: 'opacity 0.15s',
               '&:hover': { opacity: 0.75 },
